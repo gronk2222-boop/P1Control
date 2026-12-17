@@ -1,0 +1,17 @@
+declare namespace Cloudflare {
+  interface Env {
+    P1_ATTENDANCE_IMPORT?: string;
+    P1_WORKSHOP_ROSTER?: string;
+    P1_SALES_BRIDGE_KEY?: string;
+    DB?: D1Database;
+    BUCKET?: R2Bucket;
+    P1_ACCOUNTING_DOCUMENT_KEY?: string;
+    P1_OPENAI_KEY_ENVELOPE?: string;
+    P1_INSTALLER_DOCUMENT_KEY?: string;
+    P1_NOTIFICATION_ENCRYPTION_KEY?: string;
+    P1_NOTIFICATION_RUNNER_KEY?: string;
+    P1_TELEGRAM_CHAT_BOT_TOKEN?: string;
+    P1_TELEGRAM_BOT_ID?: string;
+    P1_TELEGRAM_OWNER_ID?: string;
+  }
+}

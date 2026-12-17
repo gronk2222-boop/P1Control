@@ -1,0 +1,23 @@
+-- Runtime tables not created by the numbered migrations. Never execute DDL from an archive.
+CREATE TABLE IF NOT EXISTS work_accountant_approvals (telegram_id TEXT PRIMARY KEY,phone TEXT NOT NULL UNIQUE);
+CREATE TABLE IF NOT EXISTS work_sms_settings (id TEXT PRIMARY KEY,ciphertext TEXT NOT NULL,iv TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS work_phone_accounts (phone TEXT PRIMARY KEY,telegram_id TEXT NOT NULL UNIQUE);
+CREATE TABLE IF NOT EXISTS work_password_accounts (telegram_id TEXT PRIMARY KEY,login TEXT NOT NULL UNIQUE,salt TEXT NOT NULL,verifier TEXT NOT NULL,updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS work_procurement_suppliers (id TEXT PRIMARY KEY,revision INTEGER NOT NULL,payload TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS work_procurement_buyers (id TEXT PRIMARY KEY,revision INTEGER NOT NULL,payload TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS work_partner_pilot_deals (organization TEXT NOT NULL,id TEXT NOT NULL,title TEXT NOT NULL,stage TEXT NOT NULL,revision INTEGER NOT NULL,PRIMARY KEY(organization,id));
+CREATE TABLE IF NOT EXISTS work_catalog_access (company TEXT,manager TEXT,PRIMARY KEY(company,manager));
+CREATE TABLE IF NOT EXISTS work_catalog_status (company TEXT PRIMARY KEY,status TEXT);
+CREATE TABLE IF NOT EXISTS work_catalog_edits (company TEXT PRIMARY KEY,revision INTEGER NOT NULL,fields TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS work_sales_inbox (uid TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS work_catalog_letters (id TEXT PRIMARY KEY,recipient TEXT,subject TEXT,body TEXT,filename TEXT);
+CREATE TABLE IF NOT EXISTS work_order_supplier_mail (id TEXT PRIMARY KEY,order_id TEXT NOT NULL,category TEXT NOT NULL,recipient TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS work_corporate_mail_sent (id TEXT PRIMARY KEY,actor_id TEXT NOT NULL,status TEXT NOT NULL,created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS p1_control_events (id INTEGER PRIMARY KEY AUTOINCREMENT,at INTEGER NOT NULL,actor TEXT NOT NULL,name TEXT NOT NULL,role TEXT NOT NULL,reason TEXT NOT NULL,target TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS p1_control_read (reader TEXT PRIMARY KEY, through_id INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS phoenix_calendar(id TEXT PRIMARY KEY,deal TEXT,title TEXT,due TEXT);
+CREATE TABLE IF NOT EXISTS phoenix_messages(event INTEGER PRIMARY KEY,chat TEXT,body TEXT,at INTEGER);
+CREATE TABLE IF NOT EXISTS work_access_updates (id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS work_change_history(id INTEGER PRIMARY KEY AUTOINCREMENT,at INTEGER NOT NULL,actor TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL,detail TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS work_vidnal_messages(uid TEXT PRIMARY KEY,status TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS work_vidnal_pending(id TEXT PRIMARY KEY,subject TEXT NOT NULL,name TEXT NOT NULL,folder TEXT NOT NULL,object_key TEXT NOT NULL,iv TEXT NOT NULL);

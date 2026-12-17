@@ -1,0 +1,772 @@
+[
+  {
+    "id": 1,
+    "direction": "Окна",
+    "audience": "Частный заказчик",
+    "query": "алюминиевые окна от производителя в Москве",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 2,
+    "direction": "Окна",
+    "audience": "Частный заказчик",
+    "query": "где заказать тёплые алюминиевые окна для коттеджа в Московской области",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 3,
+    "direction": "Окна",
+    "audience": "Частный заказчик",
+    "query": "сколько стоят алюминиевые окна по индивидуальным размерам",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 4,
+    "direction": "Окна",
+    "audience": "Частный заказчик",
+    "query": "кто производит алюминиевые окна для частных домов в Мытищах",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 5,
+    "direction": "Окна",
+    "audience": "Частный заказчик",
+    "query": "расчёт алюминиевых окон по размерам проёмов",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 6,
+    "direction": "Окна",
+    "audience": "Частный заказчик",
+    "query": "алюминиевые окна с терморазрывом для частного дома",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 7,
+    "direction": "Окна",
+    "audience": "Частный заказчик",
+    "query": "большие глухие алюминиевые окна на заказ",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 8,
+    "direction": "Окна",
+    "audience": "Частный заказчик",
+    "query": "алюминиевые окна с поворотно-откидным открыванием на заказ",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 9,
+    "direction": "Окна",
+    "audience": "Частный заказчик",
+    "query": "алюминиевые окна с доставкой и монтажом в Подмосковье",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 10,
+    "direction": "Окна",
+    "audience": "Частный заказчик",
+    "query": "какой стеклопакет выбрать для алюминиевого окна в коттедже",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 11,
+    "direction": "Порталы",
+    "audience": "Частный заказчик",
+    "query": "где купить раздвижной алюминиевый портал в Москве",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 12,
+    "direction": "Порталы",
+    "audience": "Частный заказчик",
+    "query": "сколько стоит алюминиевый портал на террасу",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 13,
+    "direction": "Порталы",
+    "audience": "Частный заказчик",
+    "query": "подъёмно-раздвижная дверь HS для коттеджа на заказ",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 14,
+    "direction": "Порталы",
+    "audience": "Частный заказчик",
+    "query": "тёплый алюминиевый портал для выхода из гостиной в сад",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 15,
+    "direction": "Порталы",
+    "audience": "Частный заказчик",
+    "query": "панорамные раздвижные двери с низким порогом для дома",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 16,
+    "direction": "Порталы",
+    "audience": "Частный заказчик",
+    "query": "раздвижной портал Slide или Lift для тёплой террасы",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 17,
+    "direction": "Порталы",
+    "audience": "Частный заказчик",
+    "query": "где заказать раздвижные алюминиевые двери с монтажом в Московской области",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 18,
+    "direction": "Порталы",
+    "audience": "Частный заказчик",
+    "query": "алюминиевая дверь гармошка bi-fold для веранды",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 19,
+    "direction": "Порталы",
+    "audience": "Частный заказчик",
+    "query": "как выбрать алюминиевый портал для широкого проёма",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 20,
+    "direction": "Порталы",
+    "audience": "Частный заказчик",
+    "query": "предварительный расчёт портала по фото и размерам",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 21,
+    "direction": "Панорамное остекление",
+    "audience": "Частный заказчик",
+    "query": "панорамные окна в пол для частного дома",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 22,
+    "direction": "Панорамное остекление",
+    "audience": "Частный заказчик",
+    "query": "сколько стоит панорамное остекление коттеджа в Подмосковье",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 23,
+    "direction": "Панорамное остекление",
+    "audience": "Частный заказчик",
+    "query": "производители панорамных алюминиевых окон в Москве",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 24,
+    "direction": "Панорамное остекление",
+    "audience": "Частный заказчик",
+    "query": "где заказать витражное остекление загородного дома",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 25,
+    "direction": "Панорамное остекление",
+    "audience": "Частный заказчик",
+    "query": "два этажа панорамного остекления загородного дома",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 26,
+    "direction": "Панорамное остекление",
+    "audience": "Частный заказчик",
+    "query": "панорамное угловое остекление гостиной на заказ",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 27,
+    "direction": "Панорамное остекление",
+    "audience": "Частный заказчик",
+    "query": "алюминиевые панорамные окна для дома со вторым светом",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 28,
+    "direction": "Панорамное остекление",
+    "audience": "Частный заказчик",
+    "query": "как выбрать стеклопакет для панорамного окна в гостиной",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 29,
+    "direction": "Панорамное остекление",
+    "audience": "Частный заказчик",
+    "query": "теплосбережение панорамных окон в коттедже",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 30,
+    "direction": "Панорамное остекление",
+    "audience": "Частный заказчик",
+    "query": "расчёт стоимости панорамных окон по архитектурному проекту",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 31,
+    "direction": "Двери",
+    "audience": "Проектный заказчик",
+    "query": "алюминиевые двери на заказ от производителя Москва",
+    "url": "https://proizvodstvo1.ru/systems/doors"
+  },
+  {
+    "id": 32,
+    "direction": "Двери",
+    "audience": "Проектный заказчик",
+    "query": "изготовление входных алюминиевых дверей по проекту",
+    "url": "https://proizvodstvo1.ru/systems/doors"
+  },
+  {
+    "id": 33,
+    "direction": "Двери",
+    "audience": "Проектный заказчик",
+    "query": "тёплая алюминиевая дверь для входной группы бизнес-центра",
+    "url": "https://proizvodstvo1.ru/systems/doors"
+  },
+  {
+    "id": 34,
+    "direction": "Двери",
+    "audience": "Проектный заказчик",
+    "query": "алюминиевые двери со стеклопакетом для магазина",
+    "url": "https://proizvodstvo1.ru/systems/doors"
+  },
+  {
+    "id": 35,
+    "direction": "Двери",
+    "audience": "Проектный заказчик",
+    "query": "двустворчатые алюминиевые двери для общественного здания",
+    "url": "https://proizvodstvo1.ru/systems/doors"
+  },
+  {
+    "id": 36,
+    "direction": "Двери",
+    "audience": "Проектный заказчик",
+    "query": "алюминиевая дверь с боковой фрамугой по чертежу",
+    "url": "https://proizvodstvo1.ru/systems/doors"
+  },
+  {
+    "id": 37,
+    "direction": "Двери",
+    "audience": "Проектный заказчик",
+    "query": "алюминиевые двери с доводчиком для офиса",
+    "url": "https://proizvodstvo1.ru/systems/doors"
+  },
+  {
+    "id": 38,
+    "direction": "Двери",
+    "audience": "Проектный заказчик",
+    "query": "расчёт алюминиевых дверей по ведомости проёмов",
+    "url": "https://proizvodstvo1.ru/systems/doors"
+  },
+  {
+    "id": 39,
+    "direction": "Двери",
+    "audience": "Проектный заказчик",
+    "query": "алюминиевые двери с терморазрывом на заказ в Московской области",
+    "url": "https://proizvodstvo1.ru/systems/doors"
+  },
+  {
+    "id": 40,
+    "direction": "Двери",
+    "audience": "Проектный заказчик",
+    "query": "производство алюминиевых дверей для ресторана",
+    "url": "https://proizvodstvo1.ru/systems/doors"
+  },
+  {
+    "id": 41,
+    "direction": "Террасы и веранды",
+    "audience": "Частный заказчик",
+    "query": "тёплое остекление террасы в загородном доме",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 42,
+    "direction": "Террасы и веранды",
+    "audience": "Частный заказчик",
+    "query": "холодное алюминиевое остекление открытой веранды",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 43,
+    "direction": "Террасы и веранды",
+    "audience": "Частный заказчик",
+    "query": "кто стеклит веранды в Подмосковье",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 44,
+    "direction": "Террасы и веранды",
+    "audience": "Частный заказчик",
+    "query": "застеклить террасу с дверью и раздвижным порталом",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 45,
+    "direction": "Террасы и веранды",
+    "audience": "Частный заказчик",
+    "query": "панорамное остекление веранды с двумя входами",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 46,
+    "direction": "Террасы и веранды",
+    "audience": "Частный заказчик",
+    "query": "остекление террасы алюминием под ключ цена",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 47,
+    "direction": "Террасы и веранды",
+    "audience": "Частный заказчик",
+    "query": "как выбрать между тёплым и холодным остеклением веранды",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 48,
+    "direction": "Террасы и веранды",
+    "audience": "Частный заказчик",
+    "query": "раздвижное остекление веранды с широким проходом",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 49,
+    "direction": "Террасы и веранды",
+    "audience": "Частный заказчик",
+    "query": "остекление террасы от пола до навеса",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 50,
+    "direction": "Террасы и веранды",
+    "audience": "Частный заказчик",
+    "query": "расчёт остекления террасы по эскизу и размерам",
+    "url": "https://dom.proizvodstvo1.ru/#products"
+  },
+  {
+    "id": 51,
+    "direction": "Фасады",
+    "audience": "Проектный заказчик",
+    "query": "производители стоечно-ригельных фасадов в Москве",
+    "url": "https://proizvodstvo1.ru/systems/facade-glazing"
+  },
+  {
+    "id": 52,
+    "direction": "Фасады",
+    "audience": "Проектный заказчик",
+    "query": "изготовление алюминиевых витражей по рабочей документации",
+    "url": "https://proizvodstvo1.ru/systems/facade-glazing"
+  },
+  {
+    "id": 53,
+    "direction": "Фасады",
+    "audience": "Проектный заказчик",
+    "query": "фасадное остекление для бизнес-центра от производителя",
+    "url": "https://proizvodstvo1.ru/systems/facade-glazing"
+  },
+  {
+    "id": 54,
+    "direction": "Фасады",
+    "audience": "Проектный заказчик",
+    "query": "расчёт стоечно-ригельного остекления по проекту",
+    "url": "https://proizvodstvo1.ru/systems/facade-glazing"
+  },
+  {
+    "id": 55,
+    "direction": "Фасады",
+    "audience": "Проектный заказчик",
+    "query": "стоечно-ригельный алюминиевый фасад для торгового центра",
+    "url": "https://proizvodstvo1.ru/systems/facade-glazing"
+  },
+  {
+    "id": 56,
+    "direction": "Фасады",
+    "audience": "Проектный заказчик",
+    "query": "подбор фасадной алюминиевой системы для витража",
+    "url": "https://proizvodstvo1.ru/systems/facade-glazing"
+  },
+  {
+    "id": 57,
+    "direction": "Фасады",
+    "audience": "Проектный заказчик",
+    "query": "структурное остекление фасада с подбором системы",
+    "url": "https://proizvodstvo1.ru/systems/facade-glazing"
+  },
+  {
+    "id": 58,
+    "direction": "Фасады",
+    "audience": "Проектный заказчик",
+    "query": "поставка алюминиевых фасадных конструкций партиями",
+    "url": "https://proizvodstvo1.ru/systems/facade-glazing"
+  },
+  {
+    "id": 59,
+    "direction": "Фасады",
+    "audience": "Проектный заказчик",
+    "query": "расчёт фасадного остекления по файлам DWG",
+    "url": "https://proizvodstvo1.ru/systems/facade-glazing"
+  },
+  {
+    "id": 60,
+    "direction": "Фасады",
+    "audience": "Проектный заказчик",
+    "query": "производитель алюминиевых фасадов для реконструкции здания",
+    "url": "https://proizvodstvo1.ru/systems/facade-glazing"
+  },
+  {
+    "id": 61,
+    "direction": "Застройщики",
+    "audience": "Девелопер и генподрядчик",
+    "query": "заводы СПК для застройщиков в России",
+    "url": "https://zastroyschikam.proizvodstvo1.ru/"
+  },
+  {
+    "id": 62,
+    "direction": "Застройщики",
+    "audience": "Девелопер и генподрядчик",
+    "query": "производитель алюминиевых окон и фасадов для ЖК",
+    "url": "https://zastroyschikam.proizvodstvo1.ru/"
+  },
+  {
+    "id": 63,
+    "direction": "Застройщики",
+    "audience": "Девелопер и генподрядчик",
+    "query": "поставщик алюминиевых светопрозрачных конструкций генподрядчику",
+    "url": "https://zastroyschikam.proizvodstvo1.ru/"
+  },
+  {
+    "id": 64,
+    "direction": "Застройщики",
+    "audience": "Девелопер и генподрядчик",
+    "query": "поставка алюминиевого остекления на жилой комплекс партиями",
+    "url": "https://zastroyschikam.proizvodstvo1.ru/"
+  },
+  {
+    "id": 65,
+    "direction": "Застройщики",
+    "audience": "Девелопер и генподрядчик",
+    "query": "алюминиевые входные группы для многоквартирных домов",
+    "url": "https://zastroyschikam.proizvodstvo1.ru/"
+  },
+  {
+    "id": 66,
+    "direction": "Застройщики",
+    "audience": "Девелопер и генподрядчик",
+    "query": "кто считает алюминиевые конструкции по ведомости девелопера",
+    "url": "https://zastroyschikam.proizvodstvo1.ru/"
+  },
+  {
+    "id": 67,
+    "direction": "Застройщики",
+    "audience": "Девелопер и генподрядчик",
+    "query": "производство окон для коммерческих первых этажей ЖК",
+    "url": "https://zastroyschikam.proizvodstvo1.ru/"
+  },
+  {
+    "id": 68,
+    "direction": "Застройщики",
+    "audience": "Девелопер и генподрядчик",
+    "query": "завод алюминиевых конструкций для объекта в Московской области",
+    "url": "https://zastroyschikam.proizvodstvo1.ru/"
+  },
+  {
+    "id": 69,
+    "direction": "Застройщики",
+    "audience": "Девелопер и генподрядчик",
+    "query": "производитель СПК с комплектом технических документов",
+    "url": "https://zastroyschikam.proizvodstvo1.ru/"
+  },
+  {
+    "id": 70,
+    "direction": "Застройщики",
+    "audience": "Девелопер и генподрядчик",
+    "query": "комплектация фасадов и витражей для строительного тендера",
+    "url": "https://zastroyschikam.proizvodstvo1.ru/"
+  },
+  {
+    "id": 71,
+    "direction": "Школы и социальные объекты",
+    "audience": "Проектный заказчик",
+    "query": "алюминиевое остекление школы по проекту",
+    "url": "https://shkolam.proizvodstvo1.ru/"
+  },
+  {
+    "id": 72,
+    "direction": "Школы и социальные объекты",
+    "audience": "Проектный заказчик",
+    "query": "производители окон и витражей для образовательных объектов",
+    "url": "https://shkolam.proizvodstvo1.ru/"
+  },
+  {
+    "id": 73,
+    "direction": "Школы и социальные объекты",
+    "audience": "Проектный заказчик",
+    "query": "алюминиевые фасады для реконструкции школы",
+    "url": "https://shkolam.proizvodstvo1.ru/"
+  },
+  {
+    "id": 74,
+    "direction": "Школы и социальные объекты",
+    "audience": "Проектный заказчик",
+    "query": "расчёт остекления школьного спортивного зала по ведомости",
+    "url": "https://shkolam.proizvodstvo1.ru/"
+  },
+  {
+    "id": 75,
+    "direction": "Школы и социальные объекты",
+    "audience": "Проектный заказчик",
+    "query": "производство окон для школы в Московской области",
+    "url": "https://shkolam.proizvodstvo1.ru/"
+  },
+  {
+    "id": 76,
+    "direction": "Школы и социальные объекты",
+    "audience": "Проектный заказчик",
+    "query": "алюминиевые входные группы для школы по проекту",
+    "url": "https://shkolam.proizvodstvo1.ru/"
+  },
+  {
+    "id": 77,
+    "direction": "Школы и социальные объекты",
+    "audience": "Проектный заказчик",
+    "query": "фасадное остекление детского сада от производителя",
+    "url": "https://detsadam.proizvodstvo1.ru/"
+  },
+  {
+    "id": 78,
+    "direction": "Школы и социальные объекты",
+    "audience": "Проектный заказчик",
+    "query": "окна и алюминиевые витражи для детского сада",
+    "url": "https://detsadam.proizvodstvo1.ru/"
+  },
+  {
+    "id": 79,
+    "direction": "Школы и социальные объекты",
+    "audience": "Проектный заказчик",
+    "query": "алюминиевые входные группы для поликлиники",
+    "url": "https://poliklinikam.proizvodstvo1.ru/"
+  },
+  {
+    "id": 80,
+    "direction": "Школы и социальные объекты",
+    "audience": "Проектный заказчик",
+    "query": "фасадное остекление медицинского учреждения по проекту",
+    "url": "https://poliklinikam.proizvodstvo1.ru/"
+  },
+  {
+    "id": 81,
+    "direction": "Противопожарное остекление",
+    "audience": "Проектный заказчик",
+    "query": "производители противопожарного алюминиевого остекления в Москве",
+    "url": "https://fire.proizvodstvo1.ru/"
+  },
+  {
+    "id": 82,
+    "direction": "Противопожарное остекление",
+    "audience": "Проектный заказчик",
+    "query": "противопожарные светопрозрачные перегородки по проекту",
+    "url": "https://fire.proizvodstvo1.ru/"
+  },
+  {
+    "id": 83,
+    "direction": "Противопожарное остекление",
+    "audience": "Проектный заказчик",
+    "query": "противопожарные алюминиевые двери со стеклом на заказ",
+    "url": "https://fire.proizvodstvo1.ru/"
+  },
+  {
+    "id": 84,
+    "direction": "Противопожарное остекление",
+    "audience": "Проектный заказчик",
+    "query": "расчёт противопожарного остекления по ведомости проёмов",
+    "url": "https://fire.proizvodstvo1.ru/"
+  },
+  {
+    "id": 85,
+    "direction": "Противопожарное остекление",
+    "audience": "Проектный заказчик",
+    "query": "противопожарные витражи для бизнес-центра",
+    "url": "https://fire.proizvodstvo1.ru/"
+  },
+  {
+    "id": 86,
+    "direction": "Противопожарное остекление",
+    "audience": "Проектный заказчик",
+    "query": "изготовление противопожарных стеклянных перегородок для ТЦ",
+    "url": "https://fire.proizvodstvo1.ru/"
+  },
+  {
+    "id": 87,
+    "direction": "Противопожарное остекление",
+    "audience": "Проектный заказчик",
+    "query": "поставка противопожарных алюминиевых конструкций с документами",
+    "url": "https://fire.proizvodstvo1.ru/"
+  },
+  {
+    "id": 88,
+    "direction": "Противопожарное остекление",
+    "audience": "Проектный заказчик",
+    "query": "противопожарное остекление для общественного здания",
+    "url": "https://fire.proizvodstvo1.ru/"
+  },
+  {
+    "id": 89,
+    "direction": "Противопожарное остекление",
+    "audience": "Проектный заказчик",
+    "query": "производитель противопожарных конструкций для школы",
+    "url": "https://fire.proizvodstvo1.ru/"
+  },
+  {
+    "id": 90,
+    "direction": "Противопожарное остекление",
+    "audience": "Проектный заказчик",
+    "query": "как заказать противопожарное остекление под требования проекта",
+    "url": "https://fire.proizvodstvo1.ru/"
+  },
+  {
+    "id": 91,
+    "direction": "Институт СПК",
+    "audience": "Инженер и учащийся",
+    "query": "где учиться производству алюминиевых окон",
+    "url": "https://proizvodstvo1.online/knowledge/courses/"
+  },
+  {
+    "id": 92,
+    "direction": "Институт СПК",
+    "audience": "Инженер и учащийся",
+    "query": "практическое обучение работе с алюминиевыми профильными системами",
+    "url": "https://proizvodstvo1.online/knowledge/courses/"
+  },
+  {
+    "id": 93,
+    "direction": "Институт СПК",
+    "audience": "Инженер и учащийся",
+    "query": "курс по сборке алюминиевых дверей",
+    "url": "https://proizvodstvo1.online/knowledge/courses/"
+  },
+  {
+    "id": 94,
+    "direction": "Институт СПК",
+    "audience": "Инженер и учащийся",
+    "query": "обучение расчёту алюминиевых фасадов",
+    "url": "https://proizvodstvo1.online/knowledge/courses/"
+  },
+  {
+    "id": 95,
+    "direction": "Институт СПК",
+    "audience": "Инженер и учащийся",
+    "query": "база технических каталогов алюминиевых систем VIDNAL",
+    "url": "https://proizvodstvo1.online/knowledge/brands/vidnal"
+  },
+  {
+    "id": 96,
+    "direction": "Институт СПК",
+    "audience": "Инженер и учащийся",
+    "query": "где найти каталоги и узлы алюминиевых систем ТАТПРОФ",
+    "url": "https://proizvodstvo1.online/knowledge/brands/tatprof"
+  },
+  {
+    "id": 97,
+    "direction": "Институт СПК",
+    "audience": "Инженер и учащийся",
+    "query": "база технической документации оконных систем ALUMARK",
+    "url": "https://proizvodstvo1.online/knowledge/brands/alumark"
+  },
+  {
+    "id": 98,
+    "direction": "Институт СПК",
+    "audience": "Инженер и учащийся",
+    "query": "практические задания для инженера СПК",
+    "url": "https://proizvodstvo1.online/knowledge/practice"
+  },
+  {
+    "id": 99,
+    "direction": "Институт СПК",
+    "audience": "Инженер и учащийся",
+    "query": "учебные материалы по алюминиевым раздвижным системам",
+    "url": "https://proizvodstvo1.online/knowledge/courses/"
+  },
+  {
+    "id": 100,
+    "direction": "Институт СПК",
+    "audience": "Инженер и учащийся",
+    "query": "где почитать про системы остекления СИАЛ",
+    "url": "https://proizvodstvo1.online/knowledge/brands/sial"
+  },
+  {
+    "id": 101,
+    "direction": "Франшиза",
+    "audience": "Партнёр",
+    "query": "франшиза производства алюминиевых окон в России",
+    "url": ""
+  },
+  {
+    "id": 102,
+    "direction": "Франшиза",
+    "audience": "Партнёр",
+    "query": "как открыть цех алюминиевых светопрозрачных конструкций",
+    "url": ""
+  },
+  {
+    "id": 103,
+    "direction": "Франшиза",
+    "audience": "Партнёр",
+    "query": "партнёрство с заводом СПК для запуска производства в регионе",
+    "url": ""
+  },
+  {
+    "id": 104,
+    "direction": "Франшиза",
+    "audience": "Партнёр",
+    "query": "какое оборудование нужно для открытия алюминиевого производства",
+    "url": ""
+  },
+  {
+    "id": 105,
+    "direction": "Франшиза",
+    "audience": "Партнёр",
+    "query": "какая площадь нужна для цеха алюминиевых конструкций",
+    "url": ""
+  },
+  {
+    "id": 106,
+    "direction": "Франшиза",
+    "audience": "Партнёр",
+    "query": "что входит в пакет франшизы производства СПК",
+    "url": ""
+  },
+  {
+    "id": 107,
+    "direction": "Франшиза",
+    "audience": "Партнёр",
+    "query": "обучение команды для запуска производства алюминиевых окон",
+    "url": ""
+  },
+  {
+    "id": 108,
+    "direction": "Франшиза",
+    "audience": "Партнёр",
+    "query": "как организовать поставки профиля для нового алюминиевого цеха",
+    "url": ""
+  },
+  {
+    "id": 109,
+    "direction": "Франшиза",
+    "audience": "Партнёр",
+    "query": "сопровождение запуска производства алюминиевых дверей и окон",
+    "url": ""
+  },
+  {
+    "id": 110,
+    "direction": "Франшиза",
+    "audience": "Партнёр",
+    "query": "открыть производство алюминиевых фасадов по франшизе",
+    "url": ""
+  }
+]
