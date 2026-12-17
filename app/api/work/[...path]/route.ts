@@ -8,7 +8,7 @@ const corporateSmtp=createCorporateSmtp(()=>connect({hostname:'smtp.mail.ru',por
 export const dynamic='force-dynamic';
 function openCabinetsEnabled(){
  // Explicit local-dev flag only. Production/deploy leaves this unset so normal auth applies.
- return process.env.P1_OPEN_CABINETS==='1'||String((env as {P1_OPEN_CABINETS?:string}).P1_OPEN_CABINETS||'')==='1';
+ return process.env.P1_OPEN_CABINETS==='1'||env.P1_OPEN_CABINETS==='1';
 }
 async function dispatch(req:Request,{params}:{params:Promise<{path:string[]}>}){
  const preview=process.env.NODE_ENV==='development'&&['terminal.local','localhost','127.0.0.1'].includes(new URL(req.url).hostname);

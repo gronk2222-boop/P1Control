@@ -20,13 +20,11 @@ pnpm build
 По умолчанию `/work` требует обычный вход. Для локальной разработки без Telegram/пароля включите явный флаг `P1_OPEN_CABINETS=1` — тогда `/work` откроется сразу с переключателем ролей («Посмотреть как»). В продакшен-сборке и деплое флаг не задавайте: open-session останется выключенным, проверки доступа работают как раньше.
 
 ```sh
-# вариант 1: переменная окружения при старте
-P1_OPEN_CABINETS=1 pnpm build && P1_OPEN_CABINETS=1 pnpm start --port 5173
-
-# вариант 2: локальный файл Wrangler (не коммитится, см. .gitignore)
-echo 'P1_OPEN_CABINETS=1' > .dev.vars
-pnpm build && pnpm start --port 5173
+pnpm build
+pnpm start:open --port 5173
 ```
+
+Скрипт `start:open` выставляет `P1_OPEN_CABINETS=1` в `dist/server/wrangler.json` и запускает локальный сервер. Без этого флага (обычный `pnpm start`) open-session выключен.
 
 Откройте `http://127.0.0.1:5173/work`. Сессии открытого режима — только просмотр (без `isOwner` и без записи).
 
