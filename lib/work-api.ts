@@ -94,9 +94,14 @@ export const openCabinetActors=[
 ] as const satisfies readonly {id:string;role:Role;name:string}[];
 async function ensureOpenRoster(db:D1Database){
  const now=Date.now();
- await db.batch(openCabinetActors.map(actor=>db.prepare(
-  "INSERT INTO work_members(telegram_id,name,username,role,status,joined_at,requested_role) VALUES(?,?,?,?,?,?,NULL) ON CONFLICT(telegram_id) DO UPDATE SET name=excluded.name,role=excluded.role,status='active',requested_role=NULL"
- ).bind(actor.id,actor.name,'',actor.role,'active',now)));
+ const statements=openCabinetActors.flatMap(actor=>[
+  db.prepare('INSERT OR IGNORE INTO work_members(telegram_id,name,username,role,status,joined_at) VALUES(?,?,?,?,?,?)').bind(actor.id,actor.name,'',actor.role,'active',now),
+  db.prepare("UPDATE work_members SET name=?,username=?,role=?,status='active' WHERE telegram_id=?").bind(actor.name,'',actor.role,actor.id)
+ ]);
+ await db.batch(statements);
+ try{
+  await db.batch(openCabinetActors.map(actor=>db.prepare('UPDATE work_members SET requested_role=NULL WHERE telegram_id=?').bind(actor.id)));
+ }catch{/* Older local D1 snapshots may not have requested_role yet. */}
 }
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers:{...responseHeaders,Vary:'Cookie, Authorization, X-P1-Expected-Member, X-P1-View-Role, X-P1-View-Member'}});
 const exact=(b:Record<string,unknown>,keys:string[])=>{if(Object.keys(b).some(k=>!keys.includes(k)))throw new Denied(400,'Недопустимые поля запроса');};
@@ -250,7 +255,7 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
    const notices=await runNotifications(db,config.notifications,{mailOnly:true}).catch(()=>({status:'pending'}));
    return reply({...lead,notices});
   }
-  if(!config.preview&&/^\d{1,16}$/.test(config.ownerId))await retireOwnerPassword(db,config.ownerId);
+  if(!config.preview&&!openCabinets&&/^\d{1,16}$/.test(config.ownerId))await retireOwnerPassword(db,config.ownerId);
   if((req.headers.get('X-P1-View-Role')||req.headers.get('X-P1-View-Member'))&&req.method!=='GET'&&!(req.method==='POST'&&route==='knowledge-search'))throw new Denied(403,'Режим просмотра: изменения отключены');
   if(req.method==='GET'&&route==='status'){
    const telegram=/^\d{5,16}$/.test(config.botId)&&/^\d{1,16}$/.test(config.ownerId);
@@ -1525,6 +1530,6 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
    execute(state,actor,route,b);
   }else throw new Denied(404);
   await persist();return reply({ok:true});
- }catch(e){if(e instanceof Denied)return reply({error:e.message},e.status);console.error('P1 working request failed');return reply({error:'Операция не завершена. Обновите данные и повторите.'},500);}
+ }catch(e){if(e instanceof Denied)return reply({error:e.message},e.status);console.error('P1 working request failed',e instanceof Error?e.message:e);return reply({error:'Операция не завершена. Обновите данные и повторите.'},500);}
 }
 function safeMember(m:Member){return {telegramId:m.telegram_id,id:actorId(m.telegram_id),name:m.name,username:m.username,role:m.role,status:m.status,requestedRole:isRequestableWorkRole(m.requested_role)?m.requested_role:null};}
