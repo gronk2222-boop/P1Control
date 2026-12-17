@@ -26,7 +26,7 @@ export async function createCompanyLetterheadPDF(party:BillParty,fonts:readonly 
  const doc=await PDFDocument.create();
  doc.registerFontkit(fontkit);
  doc.setTitle('Реквизиты компании — '+party.name);
- doc.setAuthor('Производство №1');
+ doc.setAuthor('Компания');
  const [regular,bold]=await Promise.all(fonts.map(bytes=>doc.embedFont(bytes,{subset:true})));
  let page=doc.addPage([width,height]),y=height-margin;
 
@@ -35,9 +35,8 @@ export async function createCompanyLetterheadPDF(party:BillParty,fonts:readonly 
   const boxHeight=92+company.length*17;
   page.drawRectangle({x:margin,y:height-margin-boxHeight,width:contentWidth,height:boxHeight,color:ink});
   page.drawRectangle({x:margin,y:height-margin-4,width:contentWidth,height:4,color:gold});
-  const brand='ПРОИЗВОДСТВО';
+  const brand='КОМПАНИЯ';
   page.drawText(brand,{x:margin+20,y:height-margin-36,size:14,font:bold,color:white});
-  page.drawText('№1',{x:margin+26+bold.widthOfTextAtSize(brand,14),y:height-margin-36,size:14,font:bold,color:gold});
   page.drawText('Реквизиты компании',{x:margin+20,y:height-margin-70,size:24,font:bold,color:white});
   company.forEach((row,i)=>page.drawText(row,{x:margin+20,y:height-margin-91-i*17,size:13,font:bold,color:white}));
   y=height-margin-boxHeight-21;
@@ -77,7 +76,7 @@ export async function createCompanyLetterheadPDF(party:BillParty,fonts:readonly 
  }
  for(const sheet of doc.getPages()){
   sheet.drawLine({start:{x:margin,y:54},end:{x:width-margin,y:54},thickness:1,color:gold});
-  sheet.drawText('ПРОИЗВОДСТВО №1',{x:margin,y:36,size:8.5,font:bold,color:ink});
+  sheet.drawText('КОМПАНИЯ',{x:margin,y:36,size:8.5,font:bold,color:ink});
   const footer='Реквизиты компании';
   sheet.drawText(footer,{x:width-margin-regular.widthOfTextAtSize(footer,8.5),y:36,size:8.5,font:regular,color:muted});
  }

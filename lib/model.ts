@@ -4,8 +4,8 @@ export const roles: Record<Role,string> = {logistician:'Логист',marketing:
 export type Actor = {id:string; name:string; role:Role; active:boolean; executionOnly?:boolean};
 export const actors: Actor[] = [
  {id:'head',name:'Руководитель · демо',role:'director',active:true},
- {id:'manager-a',name:'Анна · демо',role:'manager',active:true},
- {id:'manager-b',name:'Михаил · демо',role:'manager',active:true},
+ {id:'manager-a',name:'Менеджер А · демо',role:'manager',active:true},
+ {id:'manager-b',name:'Менеджер Б · демо',role:'manager',active:true},
  {id:'engineer',name:'Инженер · демо',role:'engineer',active:true},
  {id:'factory',name:'Мастер цеха · демо',role:'production',active:true},
  {id:'installer',name:'Бригада №1 · демо',role:'installer',active:true},
@@ -125,7 +125,7 @@ export function execute(state:State,a:Actor,action:string,body:Record<string,unk
 }
 export function documentText(state:State,a:Actor,id:string,kind:string){
  const o=getOrder(state,a,id);const p=project(state,a,o);if(!(p.documents as string[]).includes(kind))throw new Denied();
- const header=`P1 CONTROL · ПРОИЗВОДСТВО №1\nУЧЕБНЫЙ ДОКУМЕНТ · НЕ ДЛЯ ОПЛАТЫ\n${o.id} · ${o.title}\n`;
+ const header=`P1 CONTROL · КОМПАНИЯ\nУЧЕБНЫЙ ДОКУМЕНТ · НЕ ДЛЯ ОПЛАТЫ\n${o.id} · ${o.title}\n`;
  if(kind==='quote')return header+`Демонстрационный черновик КП\nКлиент: ${o.client}\nСостав: ${o.quantity} изделий, ${o.area} м²\nСистема: ${o.system}\nПредложение: ${o.quote.toLocaleString('ru-RU')} ₽\nВерсия: ${o.revision}\nНе является реальным коммерческим предложением.\n`;
  if(kind==='invoice'||kind==='closing')return header+`${kind==='invoice'?'Учебный счёт':'Учебный закрывающий документ'}\n${o.client}\nПо договору: ${o.contract} ₽\nОплачено: ${o.paid} ₽\nБанковские реквизиты отсутствуют.\n`;
  if(kind==='technical')return header+`Техническое задание\n${o.system}\nКоличество: ${o.quantity}; площадь: ${o.area} м²\n${o.task}\n${o.assembly}\nПроверить рабочие чертежи перед запуском. Данные демонстрационные.\n`;

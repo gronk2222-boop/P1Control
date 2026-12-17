@@ -17,5 +17,5 @@ export async function phoenixPilot(db:D1Database,body?:Record<string,unknown>){
   if(!result.meta.changes)throw new Denied(409,'Сделка изменилась. Откройте кабинет заново.');
  }
  const {results:deals}=await db.prepare('SELECT id,title,stage,revision FROM work_partner_pilot_deals WHERE organization=? ORDER BY rowid DESC').bind(organization).all();
- return {name:'ООО «Феникс»',contact:'Роман',phone:'+7 000 000-00-02',deals};
+ return {name:'ООО «Партнёр»',contact:'Менеджер',phone:'',deals};
 }

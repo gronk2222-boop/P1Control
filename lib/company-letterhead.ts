@@ -1,16 +1,16 @@
 import {presidentParty,type BillParty} from './billing-shared.ts';
 
-export const companyPdfFilename='Реквизиты_ТД_Президент.pdf';
+export const companyPdfFilename='Реквизиты_компании.pdf';
 export const companyFontPaths=['/fonts/OpenSans-Regular.ttf','/fonts/OpenSans-Bold.ttf'] as const;
 
 type Row={label:string;value:string};
 type Section={title:string;rows:Row[]};
 const presidentRegistration={
- fullName:'Общество с ограниченной ответственностью «ТОРГОВЫЙ ДОМ ПРЕЗИДЕНТ»',
+ fullName:'Общество с ограниченной ответственностью «Компания»',
  ogrn:'0000000000023',
  productionAddress:'Демо',
- director:'Демо Директор, действует на основании Устава',
- website:'proizvodstvo1.ru',
+ director:'Руководитель, действует на основании Устава',
+ website:'example.invalid',
 };
 
 export function companyLetterheadSections(party:BillParty):Section[]{

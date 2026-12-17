@@ -101,10 +101,10 @@ export function saveOwnBillParty(s:BillingState,a:Actor,raw:Record<string,unknow
 
 export function saveCompanyParty(s:BillingState,a:Actor,raw:Record<string,unknown>){
  if(!['director','accountant'].includes(a.role))throw new Denied();
- if(raw.revision!==(s.companyRevision??0))throw new Denied(409,'Карточка торгового дома изменилась. Обновите раздел.');
+ if(raw.revision!==(s.companyRevision??0))throw new Denied(409,'Карточка компании изменилась. Обновите раздел.');
  const buyer=party(raw.party);
- if(buyer.taxId!=='0000000030')throw new Denied(400,'Карточка предназначена для ООО «ТОРГОВЫЙ ДОМ ПРЕЗИДЕНТ», ИНН 0000000030');
+ if(buyer.taxId!=='0000000030')throw new Denied(400,'Карточка предназначена для ООО «Компания», ИНН 0000000030');
  s.companyParty=buyer;s.companyRevision=(s.companyRevision??0)+1;
- s.audit.push({id:crypto.randomUUID(),actorId:a.id,orderId:null,at:new Date().toISOString(),action:'company-party-save',result:'Обновлены реквизиты ООО «ТОРГОВЫЙ ДОМ ПРЕЗИДЕНТ»'});
+ s.audit.push({id:crypto.randomUUID(),actorId:a.id,orderId:null,at:new Date().toISOString(),action:'company-party-save',result:'Обновлены реквизиты ООО «Компания»'});
  return {ok:true};
 }

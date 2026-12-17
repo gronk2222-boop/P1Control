@@ -41,7 +41,7 @@ export async function phoenixAssistant(db:D1Database,b:Record<string,unknown>|un
  let bot=await db.prepare('SELECT * FROM phoenix_bot WHERE id=1').first<Bot>();
  if(b?.action==='connect'){
   const token=String(b.token||'').trim(),id=chatBotId(token,staff);
-  if(!id||id===main?.split(':')[0]||!key)throw new Denied(400,'Нужен токен отдельного бота Феникса');
+  if(!id||id===main?.split(':')[0]||!key)throw new Denied(400,'Нужен токен отдельного бота партнёра');
   const url=origin+'/api/work/phoenix-hook';
   const info=await api(token,'getWebhookInfo');
   if(info.url&&info.url!==url)throw new Denied(409,'Бот уже обслуживает другой адрес');

@@ -2,7 +2,7 @@ import type {BillParty} from './billing-shared.ts';
 import {companyLetterheadSections} from './company-letterhead.ts';
 
 export const corporateSender='sender@example.invalid';
-export const requisitesSubject='Реквизиты ООО «ТД Президент»';
+export const requisitesSubject='Реквизиты ООО «Компания»';
 export type CorporateMailResult={status:'sending'|'sent'|'failed'|'unknown'};
 
 export function companyRequisitesText(party:BillParty){

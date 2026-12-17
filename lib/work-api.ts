@@ -11,7 +11,7 @@ import {secretaryCatalog} from './secretary-catalog.ts';
 import {supplierContactCommand} from './secretary-contact.ts';
 import {supplierDossier} from './supplier-dossier.ts';
 import {catalogFields} from './catalog-fields.ts';
-import moscowProcessors from './moscow-processors.json' with {type:'json'};
+import moscowProcessorRows from './moscow-processors.json' with {type:'json'};
 import glassRows from './glass-directory.json' with {type:'json'};
 import doorRows from './door-directory.json' with {type:'json'};
 import glassCatalog from './glass-catalog.json' with {type:'json'};
@@ -35,7 +35,7 @@ import {smsPhone,smsTables,saveSmsSettings,startSms,finishSms,type SmsRuntime} f
 import {importRegisterDocument} from './document-import.ts';
 import {passwordTables,loginPassword,savePassword,passwordSessionSeconds} from './password-login.ts';
 import {savePrivatePartner,addPartnerEvent,partnerFileRecords,type PartnerState} from './private-partners.ts';
-import {saveRegisterDocument,saveProcessor,documentsAccess,registerDocumentVisible,type DocumentState} from './document-register.ts';
+import {saveRegisterDocument,saveProcessor,documentsAccess,registerDocumentVisible,type DocumentState,type Processor} from './document-register.ts';
 import {billHtml,presidentParty} from './billing-shared.ts';
 import {connectCorporateMail,corporateMailSettings,corporateMailStatus,sendCorporateMail,type CorporateMailRuntime} from './corporate-mail.ts';
 import {cancelTeamHandoff,departmentOverview,saveDepartmentTask,saveLegalReview,taskVisible,departmentAccess,type DepartmentState} from './departments.ts';
@@ -74,6 +74,7 @@ import {directorFigures,directorActions} from "./director-center.ts";
 import {moscowDay,clientTypes,type ClientType,workflowStages,type WorkflowFields} from './workflow-shared.ts';
 import {mergeAttendanceImport,saveAttendance,timesheetOverview,type TimesheetState} from './timesheet.ts';
 import {assignableWorkRoles,canRequestWorkRole,isRequestableWorkRole,workAccessRole,staffRoleRequesters} from './work-roles.ts';
+const moscowProcessors=moscowProcessorRows as Processor[];
 type Member={telegram_id:string;name:string;username:string;role:string;status:string;joined_at:number;requested_role?:string|null};
 type Identity={telegramId:string;name:string;username:string;authDate:number;replayKey:string};
 export type WorkConfig={attendanceImport?:string;workshopRoster?:string;salesBridgeKey?:string;telegramChatToken?:string;sms?:SmsRuntime;corporateMail?:CorporateMailRuntime;botId:string;ownerId:string;knowledge?:KnowledgeRuntime;accountingFiles?:InstallerFileRuntime;installerFiles?:InstallerFileRuntime;notifications?:NotificationRuntime;preview?:boolean;/** Local-dev only: enable /work role switcher without Telegram login. Set via P1_OPEN_CABINETS=1. */openCabinets?:boolean;teamReview?:boolean;verify?:(raw:string,botId:string,maxAgeSeconds?:number)=>Promise<Identity>};
@@ -430,7 +431,7 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
   const isOwner=!openCabinetSession&&member.telegram_id===config.ownerId&&member.role==='director'&&member.status==='active';
   if(openCabinetSession&&req.method!=='GET'&&!(req.method==='POST'&&route==='knowledge-search'))throw new Denied(403,'Режим просмотра: изменения отключены');
   const partnerPreview=path[0]==='partner-workspace';
-  let partnerName='Феникс';
+  let partnerName='Партнёр';
   if(partnerPreview){
    if(!isOwner||path.length!==3)throw new Denied(403);
    if(path[1]!=='phoenix'){

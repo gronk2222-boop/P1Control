@@ -10,7 +10,7 @@ type StoredFile={id:string;name:string;record_id:string;created_at:string};
 type ResponseData={files:StoredFile[];fileStorage?:boolean;rows:import('../lib/document-register').Processor[];};
 type Request=<T=unknown>(path:string,body?:unknown)=>Promise<T>;
 const blank=()=>({id:clientId(),revision:0,name:'',region:'Москва',city:'',taxId:'',address:'',contact:'',managerName:'',managerPhone:'',managerEmail:'',phone:'',email:'',website:'',systems:'',services:'',note:''});
-const fields={name:'Компания',city:'Город',taxId:'ИНН',address:'Адрес',contact:'Контактное лицо',phone:'Телефон',email:'Электронная почта',website:'Сайт',systems:'Профильные системы',services:'Направления / возможности производства',managerName:'Менеджер переработчика для Производства №1',managerPhone:'Прямой телефон менеджера',managerEmail:'Почта менеджера'};
+const fields={name:'Компания',city:'Город',taxId:'ИНН',address:'Адрес',contact:'Контактное лицо',phone:'Телефон',email:'Электронная почта',website:'Сайт',systems:'Профильные системы',services:'Направления / возможности производства',managerName:'Менеджер переработчика',managerPhone:'Прямой телефон менеджера',managerEmail:'Почта менеджера'};
 export default function WorkProcessors({request}:{request:Request}){
  const [data,setData]=useState<ResponseData|null>(null),[draft,setDraft]=useState<ReturnType<typeof blank>|null>(null),[selected,setSelected]=useState(''),[region,setRegion]=useState('Все'),[search,setSearch]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const load=useWorkResource<ResponseData>('processors',request,setData,setError);

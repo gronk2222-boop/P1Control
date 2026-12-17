@@ -21,7 +21,7 @@ export function firstSection(role:string,section:string|null,owner:boolean,partn
  if(section==='suppliers'&&(owner||role==='deputy'||role==='accountant'))return 'Поставщики';
  if(section==='contracts'&&['director','manager','accountant','lawyer'].includes(access))return 'Договоры';
  if(section==='calendar')return 'Календарь';
- if(!partner&&section==='phoenix'&&owner)return 'Кабинет Феникса';
+ if(!partner&&section==='phoenix'&&owner)return 'Кабинет партнёра';
  return roleHome(access);
 }
 
