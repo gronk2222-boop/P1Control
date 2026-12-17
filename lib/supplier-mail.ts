@@ -24,7 +24,7 @@ export function queueSupplierMail(state:MailState,actor:Actor,id:unknown,revisio
  const subject='Запрос на покраску · P1 '+reference;
  const body=['Добрый день!','Просим сообщить цену и ближайшую свободную дату покраски.','',
   'Профиль: '+row.profile,'Цвет / RAL: '+row.color,'Объём: '+row.quantity,'Нужно к: '+row.deadline,
-  '', 'Производство №1 · запрос '+reference].join('\n');
+  '', 'Компания · запрос '+reference].join('\n');
  let queued=0;
  for(const {email,supplier} of recipients){
   if(state.supplierMail.some(item=>item.coatingId===row.id&&item.to.toLowerCase()===email.toLowerCase()))continue;

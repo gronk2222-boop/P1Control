@@ -13,7 +13,7 @@ export default function PhoenixAssistant({request,deals,telegram}:{telegram:bool
  async function act(action?:Record<string,unknown>){
   setBusy(true);setStatus('');
   try{setData(await request<Snapshot>('phoenix-assistant',action));
-   if(action?.action==='remind'){setCommand('');setStatus('Сохранено в календаре Феникса')}
+   if(action?.action==='remind'){setCommand('');setStatus('Сохранено в календаре партнёра')}
    if(action?.action==='reply'){setAnswer('');setStatus('Ответ отправлен')}
    if(action?.action==='connect'){setToken('');setStatus('Telegram подтвердил подключение')}
   }catch(e){setStatus((e as Error).message)}finally{setBusy(false)}
@@ -23,11 +23,11 @@ export default function PhoenixAssistant({request,deals,telegram}:{telegram:bool
   if(!R){setStatus('Можно использовать микрофон клавиатуры или ввести команду текстом');return}
   speech.current?.abort();const r=new R();speech.current=r;r.lang='ru-RU';r.onresult=(e)=>setCommand(e.results[0][0].transcript);r.onerror=()=>setStatus('Диктовка прервана. Попробуйте ещё раз или введите текст.');r.start();
  }
- return <section className="p1-panel p1-form">{!telegram&&<><h3 id="phoenix-secretary">Секретарь Феникса</h3><label>Сделка<select value={deal} onChange={e=>setDeal(e.target.value)}><option value="">Без привязки</option>{deals.map(d=><option key={d.id} value={d.id}>{d.title}</option>)}</select></label>
+ return <section className="p1-panel p1-form">{!telegram&&<><h3 id="phoenix-secretary">Секретарь партнёра</h3><label>Сделка<select value={deal} onChange={e=>setDeal(e.target.value)}><option value="">Без привязки</option>{deals.map(d=><option key={d.id} value={d.id}>{d.title}</option>)}</select></label>
  <textarea aria-label="Поручение секретарю" value={command} onChange={e=>setCommand(e.target.value)} placeholder="Напомни завтра в 10:00 позвонить клиенту"/>
  <button type="button" onClick={dictate}>Надиктовать</button> <button disabled={busy||!command.trim()} onClick={()=>act({action:'remind',id:clientId(),command,deal})}>Сохранить в календарь</button>
- <h4>Календарь Феникса · московское время</h4>{data?.events.map(e=><p key={e.id}>{new Date(e.due).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})} — {e.title} {deals.find(d=>d.id===e.deal)?.title}</p>)}
- </>}{telegram&&<><h3 id="phoenix-telegram">Клиентский Telegram Феникса</h3>{data?.username&&<a href={'https://t.me/'+data.username}>@{data.username}</a>}
+ <h4>Календарь партнёра · московское время</h4>{data?.events.map(e=><p key={e.id}>{new Date(e.due).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})} — {e.title} {deals.find(d=>d.id===e.deal)?.title}</p>)}
+ </>}{telegram&&<><h3 id="phoenix-telegram">Клиентский Telegram партнёра</h3>{data?.username&&<a href={'https://t.me/'+data.username}>@{data.username}</a>}
  <details><summary>Настроить отдельного бота</summary><label>Токен от BotFather<input type="password" autoComplete="off" value={token} onChange={e=>setToken(e.target.value)}/></label><button disabled={busy||!token} onClick={()=>act({action:'connect',token})}>Подключить</button></details>
  <button disabled={busy} onClick={()=>act()}>Обновить сообщения</button>
  {data?.messages.map(m=><p key={m.event}>{m.body} <button onClick={()=>setChat(m.chat)}>Ответить в чат {m.chat}</button></p>)}

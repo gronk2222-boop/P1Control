@@ -2,8 +2,10 @@ import type {InquiryState} from './inquiries.ts';
 
 export type Lead={id:string;receipt:string;at:string;name:string;username:string;text:string;files:number};
 
+export const salesFeedUrl=process.env.P1_SALES_FEED_URL||'https://example.invalid/api/secretary/sales-feed';
+
 export async function telegramSalesLeads(key:string){
- const response=await fetch('https://proizvodstvo1-telegram.invalid/api/secretary/sales-feed',{headers:{Authorization:'Bearer '+key},signal:AbortSignal.timeout(12000),redirect:'error'});
+ const response=await fetch(salesFeedUrl,{headers:{Authorization:'Bearer '+key},signal:AbortSignal.timeout(12000),redirect:'error'});
  if(!response.ok)throw new Error('Telegram sales feed unavailable');
  const data=await response.json() as {leads:Lead[]};
  if(!Array.isArray(data.leads)||data.leads.length>500)throw new Error('Invalid Telegram sales feed');

@@ -43,10 +43,10 @@ export function CompanyDirectory({title,rows,close,managers,request,director,ini
  <label>Статус поставщика <select disabled={!director||saving} value={row.status} onChange={async e=>{const status=e.target.value;setSaving(true);try{await request('catalog-status',{company:row.key,status});setItems(old=>old.map(r=>r.key===row.key?{...r,status}:r))}catch(err){setError((err as Error).message)}finally{setSaving(false)}}}>{['На проверке','Одобрен','В резерве','Приостановлен'].map(v=><option key={v}>{v}</option>)}</select></label>
  <p>{row.category}</p><p>{row.address}</p>
  {row.phone.split(';').filter(Boolean).map(phone=><p key={phone}><a href={'tel:'+phone.replace(/[^+0-9]/g,'')}>{phone.trim()}</a></p>)}
- {row.email.split(/[;,\s]+/).filter(e=>e.includes('@')).map(email=><p key={email}><a href={'mailto:'+email+'?subject='+encodeURIComponent('Запрос стоимости от Производства №1')}>{email}</a></p>)}
+ {row.email.split(/[;,\s]+/).filter(e=>e.includes('@')).map(email=><p key={email}><a href={'mailto:'+email+'?subject='+encodeURIComponent('Запрос стоимости от компании')}>{email}</a></p>)}
  {row.website.split(/[;,\s]+/).filter(s=>s.includes('.')).map(site=><p key={site}><a target="_blank" rel="noreferrer" href={'https://'+site.replace(/^https?:\/\//,'')}>{site}</a></p>)}
  {(row.phone||row.email)&&<button onClick={()=>navigator.clipboard.writeText([row.phone,row.email].filter(Boolean).join(' · ')).catch(()=>setError('Выделите контакт и скопируйте вручную'))}>Скопировать контакты</button>}
- <h4>Менеджер поставщика для Производства №1</h4>
+ <h4>Менеджер поставщика</h4>
  <p>{row.managerName||'Имя не указано'}</p>
  {row.managerPhone&&<p><a href={'tel:'+row.managerPhone.replace(/[^+0-9]/g,'')}>{row.managerPhone}</a></p>}
  {row.managerEmail&&<p><a href={'mailto:'+row.managerEmail}>{row.managerEmail}</a></p>}

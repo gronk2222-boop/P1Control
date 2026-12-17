@@ -52,20 +52,20 @@ const object={title:'Test object',client:'Test client',address:'Test address',sy
 function executionFixture(db:TestDB,id:string){const row=db.sqlite.prepare('SELECT payload FROM work_records WHERE id=?').get('p1')!;const state=JSON.parse(row.payload as string);Object.assign(state.orders.find((o:{id:string})=>o.id===id)!,{executionStage:'Проектирование',stage:'Производство'});db.sqlite.prepare('UPDATE work_records SET payload=? WHERE id=?').run(JSON.stringify(state),'p1');}
 
 test('Contract archive keeps one counterparty tile, separate numbers, and attachments inside the correct contract',()=>{
- const common={kind:'supply_contract',source:'register',title:'Договор',counterparty:'Феникс'};
+ const common={kind:'supply_contract',source:'register',title:'Договор',counterparty:'Партнёр'};
  const documents=[
   {...common,id:'register:a',number:'Р1011/26'},
-  {...common,id:'register:b',number:'№ P1011-2026',counterparty:'ООО «ФЕНИКС»'},
+  {...common,id:'register:b',number:'№ P1011-2026',counterparty:'ООО «ПАРТНЁР»'},
   {...common,id:'register:c',number:'Р1110/26'},
   {...common,id:'register:d',number:'Р1011/26',kind:'montage_contract'},
   {...common,id:'register:e',number:'',title:'Договор поставки дверей'},
-  {...common,id:'register:f',number:'Р1011/26',counterparty:'Вектор'},
+  {...common,id:'register:f',number:'Р1011/26',counterparty:'Контрагент'},
   {...common,id:'register:g',kind:'appendix',parentId:'a',counterparty:''},
   {...common,id:'register:h',kind:'appendix',number:'Р1110/26'},
   {...common,id:'register:i',kind:'template',counterparty:''},
  ];
  const archive=groupContractArchive(documents);
- assert.deepEqual(archive.map(p=>p.name),['Вектор','Феникс','Шаблоны']);
+ assert.deepEqual(archive.map(p=>p.name),['Контрагент','Партнёр','Шаблоны']);
  const phoenix=archive[1].groups;
  assert.equal(phoenix.length,4);
  const supply=phoenix.find(g=>g.kind==='supply_contract'&&g.number==='Р1011/26');
@@ -78,17 +78,17 @@ test('Contract archive keeps one counterparty tile, separate numbers, and attach
 
 test('Contract archive keeps invoices and acts with their explicit parent and does not match their own numbers or other parties',()=>{
  const contract={id:'register:contract',kind:'montage_contract',source:'register',title:'Договор',counterparty:'',number:'Р03/11/26'};
- const invoice={...contract,id:'register:invoice',kind:'invoice',counterparty:'ООО «Феникс»',parentId:'contract',number:'Р03/11/26-1'};
- const act={...invoice,id:'register:act',kind:'completion_act',counterparty:'Феникс',number:''};
+ const invoice={...contract,id:'register:invoice',kind:'invoice',counterparty:'ООО «Партнёр»',parentId:'contract',number:'Р03/11/26-1'};
+ const act={...invoice,id:'register:act',kind:'completion_act',counterparty:'Партнёр',number:''};
  const unlinked={...invoice,id:'register:unlinked',parentId:'',number:contract.number};
  const [party]=groupContractArchive([contract,invoice,act,unlinked]);
- assert.equal(party.name,'Феникс');
+ assert.equal(party.name,'Партнёр');
  assert.deepEqual(party.groups[0].invoices,[invoice]);
  assert.deepEqual(party.groups[0].acts,[act]);
  assert.deepEqual(party.groups[1].invoices,[unlinked]);
- const mismatched=groupContractArchive([{...contract,counterparty:'Вектор'},invoice]);
- assert.deepEqual(mismatched.find(p=>p.name==='Вектор')?.groups[0].invoices,[]);
- assert.deepEqual(mismatched.find(p=>p.name==='Феникс')?.groups[0].invoices,[invoice]);
+ const mismatched=groupContractArchive([{...contract,counterparty:'Контрагент'},invoice]);
+ assert.deepEqual(mismatched.find(p=>p.name==='Контрагент')?.groups[0].invoices,[]);
+ assert.deepEqual(mismatched.find(p=>p.name==='Партнёр')?.groups[0].invoices,[invoice]);
 });
 
 test('Browser code requires an approved session, stores only a hash and transfers the exact account without extending its expiry',async()=>{
@@ -2205,7 +2205,7 @@ test('Phoenix mailbox sends via the brand address without exposing the shared in
   assert.equal((await get()).party.taxId,'0000000032');
   assert.equal((await get()).connected,false);
   assert.equal((await call(db,'corporate-mail-connect',{password:'test-only'},owner,cfg)).status,200);
-  assert.equal((await get()).connected,true);assert.equal((await get()).party.email,'sender@example.invalid');
+  assert.equal((await get()).connected,true);assert.equal((await get()).party.email,'');
   assert.equal((await call(db,'phoenix-mail-inbox',undefined,manager,cfg)).status,403);
   assert.equal((await call(db,'phoenix-mail-inbox',undefined,owner,cfg)).status,404);
   const form=new FormData();for(const [k,v] of Object.entries({id:crypto.randomUUID(),to:'test@example.org',subject:'КП',body:'Тест'}))form.set(k,v);
@@ -2371,7 +2371,7 @@ test('Две отгрузки инженера: логист видит дост
   const queue=async()=>{const r=await call(db,'logistics',undefined,dispatcher);assert.equal(r.status,200);return (await r.json() as {deliveries:{id:string;receiverName:string;cargo:string;address:string;released:string;contract?:never}[]}).deliveries};
   assert.equal((await call(db,'accounting',undefined,dispatcher)).status,403);
   for(const mode of ['delivery','pickup']){
-   const response=await call(db,'create',{...object,deliveryMode:mode,receiverName:'Анна',receiverPhone:'+7 900 000-00-14',engineerId:'tg-10004'},owner);
+   const response=await call(db,'create',{...object,deliveryMode:mode,receiverName:'Получатель',receiverPhone:'+7 900 000-00-14',engineerId:'tg-10004'},owner);
    assert.equal(response.status,200);const {id}=await response.json() as {id:string};executionFixture(db,id);
    const op=(route:string,revision:number,fields={},user=owner)=>call(db,route,{orderId:id,revision,...fields},user);
    const before=await queue();assert.equal(before.length,1);if(mode==='delivery')assert.equal(before[0].released,'');
@@ -2379,7 +2379,7 @@ test('Две отгрузки инженера: логист видит дост
    await completePack(db,id,owner,4);
    for(let i=0;i<2;i++)assert.equal((await op('shipment-release',8,{},engineer)).status,200);
    const jobs=await queue();assert.equal(jobs.length,1);assert.ok(jobs[0].released);
-   assert.equal(jobs[0].receiverName,'Анна');assert.equal(jobs[0].address,object.address);assert.ok(jobs[0].cargo.includes(object.system));assert.equal(jobs[0].contract,undefined);
+   assert.equal(jobs[0].receiverName,'Получатель');assert.equal(jobs[0].address,object.address);assert.ok(jobs[0].cargo.includes(object.system));assert.equal(jobs[0].contract,undefined);
    if(mode==='pickup')assert.notEqual(jobs[0].id,id);
    else{
     const driver={id:crypto.randomUUID(),revision:0,kind:'driver',name:'Тестовый водитель',region:'',city:'',contact:'',phone:'+79000000000',email:'',website:'',assortment:'',note:'',legalForm:'ИП',telegramActorId:''};
@@ -2388,7 +2388,7 @@ test('Две отгрузки инженера: логист видит дост
     for(let i=0;i<2;i++)assert.equal((await call(db,'logistics-save',trip,dispatcher)).status,200);
     assert.equal((await call(db,'logistics-save',{...trip,id:crypto.randomUUID()},dispatcher)).status,409);
     const result=await(await call(db,'logistics',undefined,dispatcher)).json() as {rows:{destination:string;note:string}[];deliveries:{tripStatus:string}[]};
-    assert.equal(result.rows.length,1);assert.equal(result.rows[0].destination,object.address);assert.equal(result.rows[0].note,'Анна · +7 900 000-00-14');
+    assert.equal(result.rows.length,1);assert.equal(result.rows[0].destination,object.address);assert.equal(result.rows[0].note,'Получатель · +7 900 000-00-14');
     assert.equal(result.deliveries[0].tripStatus,'planned');
     const board=await (await call(db,'dispatch-board',undefined,dispatcher)).json() as {person:string;order:string}[];
     assert.equal(board.length,1);assert.equal(board[0].person,driver.name);assert.equal(board[0].order,id);
@@ -2523,14 +2523,14 @@ test('Dictated supplier phone and email lookup work without AI and survive repla
  }finally{db.sqlite.close()}
 });
 
-test('Secretary finds Демосвет by name for incomplete add command with no AI connection',async()=>{
+test('Secretary finds a catalog supplier by name for incomplete add command with no AI connection',async()=>{
  const db=database();try{
-  const token=await login(db,'10001'),command={id:crypto.randomUUID(),query:'Найди компанию демосвет и добавь'};
+  const token=await login(db,'10001'),command={id:crypto.randomUUID(),query:'Найди компанию поставщик стекла и добавь'};
   const result=await call(db,'secretary-command',command,token);
   assert.equal(result.status,200,await result.clone().text());
-  const entry=await result.json() as {answer:string;catalogKey:string};assert.match(entry.answer,/Что добавить/);assert.match(entry.answer,/demo1@example.invalid/);
+  const entry=await result.json() as {answer:string;catalogKey:string};assert.match(entry.answer,/Что добавить/);assert.doesNotMatch(entry.answer,/@|\+7/);
   const rows=await (await call(db,'glass-catalog-rows',undefined,token)).json() as {key:string;name:string}[];
-  assert.equal(rows.find(r=>r.key===entry.catalogKey)?.name,'ООО «ДЕМОСВЕТ»');
+  assert.equal(rows.find(r=>r.key===entry.catalogKey)?.name,'Поставщик стекла');
  }finally{db.sqlite.close()}
 });
 
@@ -2655,7 +2655,7 @@ test('P1 sales assistants separate discovery and technical drafts from leads',as
  const a=await import('../lib/p1-assist.ts');
  assert.equal(a.commandReply('Нужен портал'),'');
  assert.match(a.commandReply('/expert портал'),/прохода/);
- assert.match(a.commandReply('/start'),/Производство/);
+ assert.match(a.commandReply('/start'),/Компания/);
  assert.match(a.commandReply('/calculate'),/город/);
  assert.deepEqual(a.engineer('окно 1200х1500 мм').sizes,['1200х1500 мм']);
  assert.deepEqual(a.hunter('Продаю окна\nИщем окна Москва\nСтроим дом'),['Ищем окна Москва','Строим дом']);
@@ -2729,7 +2729,7 @@ test('SEO monitoring keeps the latest observation and limits access to marketing
  const baseline=await initial.json() as {queries:{id:number}[];results:unknown[]};
  assert.equal(new Set(baseline.queries.map(query=>query.id)).size,110);
  assert.deepEqual(baseline.results,[]);
- const observation={id:crypto.randomUUID(),queryId:1,engine:'chatgpt',status:'cited',citation:'https://proizvodstvo1.ru/',competitors:'',evidence:'Тестовая выдержка',period:'Декабрь, тестовый источник',visits:0,leads:null};
+ const observation={id:crypto.randomUUID(),queryId:1,engine:'chatgpt',status:'cited',citation:'https://example.invalid/',competitors:'',evidence:'Тестовая выдержка',period:'Декабрь, тестовый источник',visits:0,leads:null};
  assert.equal((await call(db,'seo-monitoring',{...observation,citation:''},marketing)).status,400);
  assert.equal((await call(db,'seo-monitoring',observation,manager)).status,403);
  const saved=await call(db,'seo-monitoring',observation,marketing);
@@ -3454,7 +3454,7 @@ for(const scenario of ['private','company','remeasure'])test('Acceptance · '+sc
  const order=async(who=owner)=>(await send('overview',undefined,who)).orders.find((o:{id:string})=>o.id===id)!;
  const payload=async(fields:object)=>({orderId:id,revision:(await order()).revision,...fields});
  const op=async(route:string,fields:object,who=owner)=>send(route,await payload(fields),who);
- await op('details',{clientType:company?'company':'individual',installationMode:install?'with':'without',installationFee:install?1000:0,deliveryMode:'delivery',receiverName:'Анна',receiverPhone:'+79000000000'},manager);
+ await op('details',{clientType:company?'company':'individual',installationMode:install?'with':'without',installationFee:install?1000:0,deliveryMode:'delivery',receiverName:'Получатель',receiverPhone:'+79000000000'},manager);
  await op('assign',{engineerId:'tg-10004',productionId:'tg-10016',...(install?{installerId:'tg-10008'}:{})});
  await op('commercial',{quote:100000,contract:100000},chief);
  await op('payment-plan',{plan:company?'split':'full'},chief);

@@ -1,7 +1,7 @@
 import {commandReply} from './p1-assist.ts';
 import {socialLead} from './social-sales.ts';
 import type {InstallerFileRuntime} from './installer-files.ts';
-import {telegramSalesLeads,type Lead} from './work-telegram-sales.ts';
+import {salesFeedUrl,telegramSalesLeads,type Lead} from './work-telegram-sales.ts';
 import {digest,parseBody} from './api.ts';
 import {Denied,type Actor} from './model.ts';
 
@@ -115,7 +115,7 @@ export async function importTelegramSalesChats(db:D1Database,leads:Lead[]){
 }
 
 async function replyToSalesLead(key:string,id:string,text:string){
- const response=await fetch('https://proizvodstvo1-telegram.invalid/api/secretary/sales-feed',{
+ const response=await fetch(salesFeedUrl,{
   method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
   body:JSON.stringify({id,text}),signal:AbortSignal.timeout(18000),redirect:'error',
  });

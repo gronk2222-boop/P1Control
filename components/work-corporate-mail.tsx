@@ -21,7 +21,7 @@ export default function WorkCorporateMail({request,mode,readOnly,recipient=''}:P
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[downloading,setDownloading]=useState(false);
  const [compose,setCompose]=useState(false),[connecting,setConnecting]=useState(false);
  const [password,setPassword]=useState(''),[busy,setBusy]=useState(false);
- const [id,setId]=useState(clientId),[to,setTo]=useState(recipient),[subject,setSubject]=useState(recipient?'Запрос стоимости от Производства №1':''),[body,setBody]=useState(recipient?'Добрый день! Просим рассчитать стоимость и указать срок поставки.':'');
+ const [id,setId]=useState(clientId),[to,setTo]=useState(recipient),[subject,setSubject]=useState(recipient?'Запрос стоимости от компании':''),[body,setBody]=useState(recipient?'Добрый день! Просим рассчитать стоимость и указать срок поставки.':'');
  const [include,setInclude]=useState(false),[file,setFile]=useState<File|null>(null),[checkPending,setCheckPending]=useState(false);
  const [draftError,setDraftError]=useState(''),[fileReset,setFileReset]=useState(0);
  const [letters,setLetters]=useState<{subject:string;body:string;filename:string;status:string;created_at:number}[]>([]);
@@ -98,7 +98,7 @@ export default function WorkCorporateMail({request,mode,readOnly,recipient=''}:P
    }
    if(result.status==='sent'||result.status==='unknown'){
     setNotice(result.status==='sent'?'Почта приняла письмо для отправки.':'Подтверждение отправки не получено. Проверьте письмо в аккаунте Mail, прежде чем отправлять снова.');
-    setId(clientId());setTo(recipient);setSubject(recipient?'Запрос стоимости от Производства №1':'');setBody('');setInclude(false);setFile(null);setFileReset(count=>count+1);setCompose(false);
+    setId(clientId());setTo(recipient);setSubject(recipient?'Запрос стоимости от компании':'');setBody('');setInclude(false);setFile(null);setFileReset(count=>count+1);setCompose(false);
    }
   }catch(error){
    const failure=error as Error&{status?:number};
@@ -113,10 +113,10 @@ export default function WorkCorporateMail({request,mode,readOnly,recipient=''}:P
  }
 
  const composer=<form className="p1-form" onSubmit={send}>
-  <label>Кому<input type="email" required maxLength={180} value={to} disabled={busy||checkPending} onChange={e=>setTo(e.target.value)} autoComplete="off" placeholder="client@example.ru"/></label>
+  <label>Кому<input type="email" required maxLength={180} value={to} disabled={busy||checkPending} onChange={e=>setTo(e.target.value)} autoComplete="off" placeholder="client@example.invalid"/></label>
   <label>Тема<input required maxLength={180} value={subject} disabled={busy||checkPending} onChange={e=>setSubject(e.target.value)}/></label>
   <label>Сообщение<textarea rows={5} maxLength={12000} value={body} disabled={busy||checkPending} onChange={e=>setBody(e.target.value)}/></label>
-  <label className="p1-mail-check"><input type="checkbox" checked={include} disabled={busy||checkPending} onChange={e=>setInclude(e.target.checked)}/>Добавить реквизиты ТД «Президент»</label>
+  <label className="p1-mail-check"><input type="checkbox" checked={include} disabled={busy||checkPending} onChange={e=>setInclude(e.target.checked)}/>Добавить реквизиты компании</label>
   {include&&<details><summary>Реквизиты в письме</summary><pre className="p1-company-requisites-text">{requisites}</pre></details>}
   <label>Файл до 10 МБ<input key={fileReset} type="file" disabled={busy||checkPending} onChange={e=>setFile(e.target.files?.[0]??null)}/></label>
   {draftError&&<p className="p1-error" role="alert">{draftError}</p>}
@@ -133,7 +133,7 @@ export default function WorkCorporateMail({request,mode,readOnly,recipient=''}:P
    {isRequisites&&<>
     <div className="p1-letterhead">
      <header className="p1-letterhead-title">
-      <p>ПРОИЗВОДСТВО <span>№1</span></p>
+      <p>КОМПАНИЯ</p>
       <h2>{info.party.name}</h2>
      </header>
      <div className="p1-action-row">

@@ -25,7 +25,7 @@ test('Group, callback, business message, bot and unrequested text are ignored',(
 test('ID command discloses only sender ID',()=>{const r=planReply(update(222,'/id'),config)!;assert.match(r.text,/222/);assert.doesNotMatch(r.text,/111/);});
 test('Unsafe URL and invalid owner config fail closed',()=>{
  for(const crmUrl of ['http://crm.test','https://user:pass@crm.test','https://crm.test?token=secret'])assert.throws(()=>validateConfig({...config,crmUrl}));
- assert.throws(()=>validateConfig({...config,ownerId:'NaN'}));assert.throws(()=>validateConfig({...config,botUsername:'proizvodstvo1_secretary_bot'}));
+ assert.throws(()=>validateConfig({...config,ownerId:'NaN'}));assert.throws(()=>validateConfig({...config,botUsername:'unexpected_bot'}));
 });
 test('Durable offset and outbox insertion are atomic and duplicate-safe',()=>{
  const s=new GatewayStore(':memory:');assert.equal(s.record(10,planReply(update(),config)),true);assert.equal(s.record(10,planReply(update(),config)),false);s.record(9,null);assert.equal(s.offset(),11);

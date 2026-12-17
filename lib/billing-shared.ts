@@ -1,9 +1,9 @@
 export type BillParty = {legalForm?:string;name:string;taxId:string;kpp:string;address:string;bank:string;bik:string;account:string;correspondent:string;email:string;phone:string};
 export const presidentParty:BillParty = {
- legalForm:'ООО',name:'ООО «ТОРГОВЫЙ ДОМ ПРЕЗИДЕНТ»',taxId:'0000000030',kpp:'000000029',
+ legalForm:'ООО',name:'ООО «Компания»',taxId:'0000000030',kpp:'000000029',
  address:'Демо',
  bank:'Демо',bik:'000000021',account:'00000000000000000028',correspondent:'00000000000000000026',
- email:'sender@example.invalid',phone:'+7 000 000-00-04',
+ email:'',phone:'',
 };
 export const billInbox='billing@example.invalid';
 export const billPartyFields:[keyof BillParty,string][]=[

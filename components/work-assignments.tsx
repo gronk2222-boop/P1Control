@@ -5,9 +5,9 @@ export type AssignmentDraft=Required<AssignmentSource>;
 type Staff={id:string;name:string;role:string};
 export const manualAssignment='__manual__';
 export const assignmentFields=[
- {id:'engineerId',name:'engineerName',role:'engineer',label:'Инженер',manualLabel:'Имя инженера',placeholder:'Например, Иван Петров',empty:'В команде пока нет инженеров.'},
+ {id:'engineerId',name:'engineerName',role:'engineer',label:'Инженер',manualLabel:'Имя инженера',placeholder:'Например, сотрудник',empty:'В команде пока нет инженеров.'},
  {id:'productionId',name:'productionName',role:'production',label:'Производство',manualLabel:'Название производства или имя ответственного',placeholder:'Например, цех на Южной',empty:'В команде пока нет сотрудников производства.'},
- {id:'installerId',name:'installerName',role:'installer',label:'Монтажная бригада',manualLabel:'Название бригады или имя бригадира',placeholder:'Например, бригада Сергея',empty:'В команде пока нет монтажников.'},
+ {id:'installerId',name:'installerName',role:'installer',label:'Монтажная бригада',manualLabel:'Название бригады или имя бригадира',placeholder:'Например, бригада монтажа',empty:'В команде пока нет монтажников.'},
 ] as const;
 
 export function draftAssignments(order:AssignmentSource):AssignmentDraft{

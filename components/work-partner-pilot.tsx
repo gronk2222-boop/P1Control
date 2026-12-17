@@ -19,12 +19,12 @@ export default function WorkPartnerPilot({request,onExit}:{onExit:()=>void;reque
   catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  return <section className="phoenix-shell">
- <header><strong>P1 CONTROL · Феникс</strong><button className="p1-secondary" onClick={onExit}>Выйти из просмотра</button></header>
- <p>Просмотр кабинета партнёра</p><h1>{screen==='Главная'?'Кабинет Феникса':screen}</h1>
- {screen!=='Главная'&&<button className="p1-secondary" onClick={()=>setScreen('Главная')}>← Главная Феникса</button>}
+ <header><strong>P1 CONTROL · Партнёр</strong><button className="p1-secondary" onClick={onExit}>Выйти из просмотра</button></header>
+ <p>Просмотр кабинета партнёра</p><h1>{screen==='Главная'?'Кабинет партнёра':screen}</h1>
+ {screen!=='Главная'&&<button className="p1-secondary" onClick={()=>setScreen('Главная')}>← Главная партнёра</button>}
  {error&&<p role="alert">{error} <button onClick={()=>{void load()}}>Повторить загрузку</button></p>}
  {!pilot&&!error&&<p role="status">Открываем кабинет…</p>}
- {pilot&&<>{screen==='Главная'&&<nav className="phoenix-tiles" aria-label="Разделы Феникса">{sections.map(({title,icon:Icon})=><button key={title} onClick={()=>setScreen(title)}><Icon/><strong>{title}</strong><ChevronRight size={18}/></button>)}</nav>}
+ {pilot&&<>{screen==='Главная'&&<nav className="phoenix-tiles" aria-label="Разделы партнёра">{sections.map(({title,icon:Icon})=><button key={title} onClick={()=>setScreen(title)}><Icon/><strong>{title}</strong><ChevronRight size={18}/></button>)}</nav>}
  {screen==='Сделки'&&<section className="p1-panel p1-form">
  <form onSubmit={e=>{e.preventDefault();if(!busy)void load({id:clientId(),revision:0,title,stage:salesStages[0]})}}>
  <label>Название сделки<input required maxLength={160} value={title} onChange={e=>setTitle(e.target.value)}/></label>

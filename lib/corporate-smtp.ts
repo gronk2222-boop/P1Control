@@ -65,7 +65,7 @@ function mime(message:CorporateMessage,sender:string,name:string){
   '--'+boundary+'--'].join(crlf);
 }
 
-export function createCorporateSmtp(open:()=>SmtpSocket,sender:string=corporateSender,name='ТД Президент'):SmtpTransport{
+export function createCorporateSmtp(open:()=>SmtpSocket,sender:string=corporateSender,name='Компания'):SmtpTransport{
  return async (password,message)=>{
   let dataStarted=false,expired=false,authenticating=false;
   let cancel:ReturnType<typeof setTimeout>|undefined;

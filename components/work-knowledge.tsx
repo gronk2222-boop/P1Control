@@ -25,13 +25,13 @@ export default function WorkKnowledge({request}:Props){
  async function download(d:Doc){setDownloadBusy(true);setViewError('');try{const blob=await request<Blob>('knowledge-pdf/'+d.id),url=URL.createObjectURL(blob),a=window.document.createElement('a');a.href=url;a.download=d.brand+' '+d.series+'.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}catch(e){setViewError((e as Error).message)}finally{setDownloadBusy(false)}}
  const sourceButton=(h:Hit)=><button type="button" className="p1-knowledge-source" key={h.document+':'+h.page} onClick={()=>open(h)}><BookOpen size={18}/><span><b>{h.brand} · {h.series}</b><small>{h.title} · PDF стр. {h.page}</small></span><ChevronRight size={17}/></button>;
  return <section className="p1-knowledge" aria-label="Институт знаний СПК">
-  <div className="p1-knowledge-intro"><div><span className="p1-knowledge-eyebrow">ТЕХНИЧЕСКАЯ БАЗА КОМАНДЫ</span><h3><BookOpen size={24}/>Институт знаний СПК</h3><p>Профили, узлы и каталоги четырёх производителей. Ищите артикул или задайте вопрос по техническим материалам.</p></div><a href="https://shkola-spk1.invalid/" target="_blank" rel="noopener noreferrer" className="p1-link">Обучение <ExternalLink size={15}/></a></div>
-  <section className="p1-panel p1-engineering-pad" aria-label="АЛВИД и калькулятор">
-   <h4>АЛВИД — системы и документация</h4>
+  <div className="p1-knowledge-intro"><div><span className="p1-knowledge-eyebrow">ТЕХНИЧЕСКАЯ БАЗА КОМАНДЫ</span><h3><BookOpen size={24}/>Институт знаний СПК</h3><p>Профили, узлы и каталоги четырёх производителей. Ищите артикул или задайте вопрос по техническим материалам.</p></div><a href="https://example.invalid/training" target="_blank" rel="noopener noreferrer" className="p1-link">Обучение <ExternalLink size={15}/></a></div>
+  <section className="p1-panel p1-engineering-pad" aria-label="Системы и калькулятор">
+   <h4>Системы и документация</h4>
    <p>Шесть проверенных карточек: ALVID SLIDE, ALD CG-36, TF-50, WD-45, WD-66 и WD-74 / WD-74Hi. В карточках указаны назначение, основные данные и редакция каталога.</p>
    <p className="p1-knowledge-coverage">WD-74: PDF V.02.02 и архив DWG V.03.01 сверены по обозначениям на 245 сопоставленных листах: обнаруженные шестизначные и семизначные номера совпали. На листе 06.12 дополнительно совпали перечень 12 позиций и проверенные размеры. Геометрия всех узлов и актуальность редакций пока не подтверждены; проверяйте конкретное решение и уточняйте у производителя.</p>
-   <div className="p1-knowledge-buttons"><a className="p1-secondary" href="https://proizvodstvo1.online/knowledge/?brand=%D0%90%D0%9B%D0%92%D0%98%D0%94#library" target="_blank" rel="noopener noreferrer">Открыть системы АЛВИД <ExternalLink size={15}/></a><a className="p1-secondary" href="https://proizvodstvo1-telegram.invalid/calculator#calculate" target="_blank" rel="noopener noreferrer">Открыть калькулятор <ExternalLink size={15}/></a></div>
-   <small>Калькулятор открывается отдельно; выбор АЛВИД и автоматический перенос расчёта в объект не подтверждены.</small>
+   <div className="p1-knowledge-buttons"><a className="p1-secondary" href="https://example.invalid/knowledge/" target="_blank" rel="noopener noreferrer">Открыть справочник систем <ExternalLink size={15}/></a><a className="p1-secondary" href="https://example.invalid/calculator#calculate" target="_blank" rel="noopener noreferrer">Открыть калькулятор <ExternalLink size={15}/></a></div>
+   <small>Калькулятор открывается отдельно; выбор системы и автоматический перенос расчёта в объект не подтверждены.</small>
   </section>
   {error&&<div className="p1-error" role="alert">{error}</div>}
   {!data?<p role="status">Загружаем каталоги…</p>:<>

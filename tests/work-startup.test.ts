@@ -42,7 +42,7 @@ test('Each role starts on its own screen and a deep link respects the available 
  assert.equal(firstSection('engineer','logistics',false,false),'Логистика');
  assert.equal(firstSection('manager','engineering',false,false),'Сделки');
  assert.equal(firstSection('deputy','phoenix',false,false),'Сегодня');
- assert.equal(firstSection('director','phoenix',true,false),'Кабинет Феникса');
+ assert.equal(firstSection('director','phoenix',true,false),'Кабинет партнёра');
  assert.equal(firstSection('director','phoenix',true,true),'Сегодня');
  assert.equal(firstSection('logistician','calendar',false,false),'Календарь');
 });

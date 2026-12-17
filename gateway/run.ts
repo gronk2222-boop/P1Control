@@ -15,8 +15,8 @@ try{
  const webhook=await api('getWebhookInfo');if(webhook.url)throw new Error('Existing webhook found; refusing to replace it');
  if(mode==='--check')console.log(JSON.stringify({ok:true,bot:me.username,webhook:false,ownerPilot:true}));
  else if(mode==='--configure'){
-  await api('setMyDescription',{description:'Служебный кабинет «Производство №1»: заказы, задачи команды и контроль исполнения. Сейчас идёт закрытый пилот для руководителя. Реальные сотрудники и заказы пока не подключены.'});
-  await api('setMyShortDescription',{short_description:'P1 CONTROL · CRM «Производство №1». Закрытый пилот для руководителя.'});
+  await api('setMyDescription',{description:'Служебный кабинет компании: заказы, задачи команды и контроль исполнения. Сейчас идёт закрытый пилот для руководителя. Реальные сотрудники и заказы пока не подключены.'});
+  await api('setMyShortDescription',{short_description:'P1 CONTROL · CRM компании. Закрытый пилот для руководителя.'});
   await api('setMyCommands',{commands:[{command:'start',description:'Открыть кабинет CRM'},{command:'status',description:'Этап подключения системы'},{command:'help',description:'Как пользоваться кабинетом'},{command:'id',description:'Мой Telegram ID'}]});
   await api('setChatMenuButton',{chat_id:Number(config.ownerId),menu_button:{type:'web_app',text:'CRM · прототип',web_app:{url:config.crmUrl}}});
   console.log('New pilot bot profile and owner menu configured');

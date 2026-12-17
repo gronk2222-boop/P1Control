@@ -19,11 +19,11 @@ export function planReply(update:unknown,c:PilotConfig):BotReply|null{
  const [verb,target]=command.split('@');if(target&&target!==c.botUsername)return null;
  if(String(m.from.id)!==c.ownerId){
   // No automatic enrollment or forwarding a stranger's message to the owner.
-  return {chat_id:m.chat.id,text:verb==='/id'?`Ваш Telegram ID: ${m.from.id}. Доступ к CRM выдаёт руководитель.`:'P1 CONTROL — служебная CRM «Производство №1». Пилот пока доступен только руководителю. Подключение команды ещё не открыто.'};
+  return {chat_id:m.chat.id,text:verb==='/id'?`Ваш Telegram ID: ${m.from.id}. Доступ к CRM выдаёт руководитель.`:'P1 CONTROL — служебная CRM компании. Пилот пока доступен только руководителю. Подключение команды ещё не открыто.'};
  }
  if(verb==='/id')return {chat_id:m.chat.id,text:`Ваш Telegram ID: ${m.from.id}. Проверочный доступ руководителя.`};
  if(verb==='/status')return {chat_id:m.chat.id,text:'P1 CONTROL · проверочный режим. Кабинет содержит вымышленные данные и защищён входом через ChatGPT. Сотрудники, реальные заказы и автоматические напоминания ещё не подключены. График: пн–сб, 09:00–18:00 МСК.'};
- return {chat_id:m.chat.id,text:'P1 CONTROL · Производство №1\n\nВаш кабинет CRM: заказы, КП, задачи отделов, финансы и разрешения. Сейчас это закрытый прототип с вымышленными данными. Войдите через свой аккаунт ChatGPT.\n\n/start — открыть кабинет\n/status — этап подключения\n/id — ваш Telegram ID',reply_markup:{inline_keyboard:[[{text:'Открыть CRM · прототип',web_app:{url:c.crmUrl}}]]}};
+ return {chat_id:m.chat.id,text:'P1 CONTROL · Компания\n\nВаш кабинет CRM: заказы, КП, задачи отделов, финансы и разрешения. Сейчас это закрытый прототип с вымышленными данными. Войдите через свой аккаунт ChatGPT.\n\n/start — открыть кабинет\n/status — этап подключения\n/id — ваш Telegram ID',reply_markup:{inline_keyboard:[[{text:'Открыть CRM · прототип',web_app:{url:c.crmUrl}}]]}};
 }
 export class TelegramError extends Error {
  code:number; retryAfter:number;

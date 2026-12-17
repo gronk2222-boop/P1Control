@@ -104,7 +104,7 @@ export function WorkDirectory({request,readOnly,suppliersOnly=false,driversOnly=
    {(row.bank||row.account)&&<details><summary>Банковские реквизиты</summary><p>{row.bank}</p><p>БИК {row.bik}</p><p>Р/с {row.account}</p><p>К/с {row.correspondent}</p></details>}
    <div className="p1-ops-links">
     {row.phone&&<a href={'tel:'+row.phone.replace(/[^+\d]/g,'')}>{row.phone}</a>}
-    {row.email&&<a href={'mailto:'+row.email+'?subject='+encodeURIComponent('Запрос на поставку · Производство №1')+'&body='+encodeURIComponent('Добрый день!\nПросим уточнить наличие, цену и срок поставки.\n\nАртикул и наименование:\nКоличество:\nНужная дата:\n\nПроизводство №1')}>{['hardware','profile'].includes(kind)?'Подготовить заявку':'Написать'} · {row.email}</a>}
+    {row.email&&<a href={'mailto:'+row.email+'?subject='+encodeURIComponent('Запрос на поставку · Компания')+'&body='+encodeURIComponent('Добрый день!\nПросим уточнить наличие, цену и срок поставки.\n\nАртикул и наименование:\nКоличество:\nНужная дата:\n\nКомпания')}>{['hardware','profile'].includes(kind)?'Подготовить заявку':'Написать'} · {row.email}</a>}
     {row.website&&<a href={row.website} target="_blank" rel="noopener noreferrer">Сайт</a>}
     {(manager||canManageSupplier)&&!readOnly&&<button className="p1-link" onClick={()=>{setDraft(row);setNotice('');setError('');}}>Редактировать</button>}
     {canReadDriverFiles&&driverFiles?.files.filter(f=>f.record_id===row.id).map(f=><button key={f.id} className="p1-link" onClick={async()=>{
@@ -469,7 +469,7 @@ export function WorkCoating({request,readOnly,orders,canUseWithoutOrder,technica
  const partnerById=(id:string)=>data?.partners.find(p=>p.id===id);
  const change=(key:keyof ReturnType<typeof coatingDraft>,value:string)=>setDraft(d=>d&&({...d,[key]:value}));
  function choose(row:CoatingOrder){setSelected(row.id);setPartner(row.selected||'');setDriver(row.driverId);setDestination(row.destination);setPrice('');setReady('');setNote('');}
- const requestText=(row:CoatingOrder)=>['Добрый день! Просим сообщить стоимость и ближайшую свободную дату покраски.','Профиль: '+row.profile,'Цвет / RAL: '+row.color,'Объём: '+row.quantity,'Желаемый срок: '+row.deadline,'Производство №1'].join('\n');
+ const requestText=(row:CoatingOrder)=>['Добрый день! Просим сообщить стоимость и ближайшую свободную дату покраски.','Профиль: '+row.profile,'Цвет / RAL: '+row.color,'Объём: '+row.quantity,'Желаемый срок: '+row.deadline,'Компания'].join('\n');
  const route=current?.driverId?['Задание на перевозку профиля','Забрать: '+current.pickup,'Доставить: '+current.destination,'Груз: '+current.profile+' · '+current.quantity,'Срок: '+current.deadline].join('\n'):'';
  function supplierField(key:keyof ContactDraft,value:string){setSupplierDraft(row=>row&&({...row,[key]:value}));}
  async function saveSupplier(e:FormEvent){
