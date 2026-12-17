@@ -76,22 +76,24 @@ import {mergeAttendanceImport,saveAttendance,timesheetOverview,type TimesheetSta
 import {assignableWorkRoles,canRequestWorkRole,isRequestableWorkRole,workAccessRole,staffRoleRequesters} from './work-roles.ts';
 type Member={telegram_id:string;name:string;username:string;role:string;status:string;joined_at:number;requested_role?:string|null};
 type Identity={telegramId:string;name:string;username:string;authDate:number;replayKey:string};
-export type WorkConfig={attendanceImport?:string;workshopRoster?:string;salesBridgeKey?:string;telegramChatToken?:string;sms?:SmsRuntime;corporateMail?:CorporateMailRuntime;botId:string;ownerId:string;knowledge?:KnowledgeRuntime;accountingFiles?:InstallerFileRuntime;installerFiles?:InstallerFileRuntime;notifications?:NotificationRuntime;preview?:boolean;openCabinets?:boolean;/** Verified Cursor app viewer required before minting an open-cabinet session. */openViewer?:{sub:string;name:string};teamReview?:boolean;verify?:(raw:string,botId:string,maxAgeSeconds?:number)=>Promise<Identity>};
+export type WorkConfig={attendanceImport?:string;workshopRoster?:string;salesBridgeKey?:string;telegramChatToken?:string;sms?:SmsRuntime;corporateMail?:CorporateMailRuntime;botId:string;ownerId:string;knowledge?:KnowledgeRuntime;accountingFiles?:InstallerFileRuntime;installerFiles?:InstallerFileRuntime;notifications?:NotificationRuntime;preview?:boolean;/** Local-dev only: enable /work role switcher without Telegram login. Set via P1_OPEN_CABINETS=1. */openCabinets?:boolean;teamReview?:boolean;verify?:(raw:string,botId:string,maxAgeSeconds?:number)=>Promise<Identity>};
 type WorkState=TimesheetState & PartnerState & DocumentState & DepartmentState & SecretaryState & CalendarState & BillingState & OperationsState & EngineeringState & WorkshopState & {costSheets?:Sheet[];cash?:CashState;orderRequests?:{key:string;actor:string;digest:string;orderId:string}[];payments?:{id:string;orderId:string;amount:number;at:string;actorId:string}[]};
 const staffRoles:readonly Role[]=assignableWorkRoles;
-/** Open /work cabinets without Telegram or password login — role is chosen in the UI. */
+/** Open /work cabinets without Telegram or password login — role is chosen in the UI.
+ *  Demo member ids stay outside the real owner id so open sessions never become isOwner. */
 export const openCabinetActors=[
- {id:'10001',role:'director',name:'Руководитель'},
- {id:'10012',role:'deputy',name:'Заместитель директора'},
- {id:'10002',role:'manager',name:'Менеджер'},
- {id:'10004',role:'engineer',name:'Инженер'},
- {id:'10008',role:'installer',name:'Монтажник / замерщик'},
- {id:'10005',role:'production',name:'Производство'},
- {id:'10010',role:'accountant',name:'Бухгалтер'},
- {id:'10011',role:'logistician',name:'Логист'},
- {id:'10013',role:'lawyer',name:'Юрист'},
- {id:'10014',role:'marketing',name:'Маркетинг'},
+ {id:'91001',role:'director',name:'Руководитель'},
+ {id:'91012',role:'deputy',name:'Заместитель директора'},
+ {id:'91002',role:'manager',name:'Менеджер'},
+ {id:'91004',role:'engineer',name:'Инженер'},
+ {id:'91008',role:'installer',name:'Монтажник / замерщик'},
+ {id:'91005',role:'production',name:'Производство'},
+ {id:'91010',role:'accountant',name:'Бухгалтер'},
+ {id:'91011',role:'logistician',name:'Логист'},
+ {id:'91013',role:'lawyer',name:'Юрист'},
+ {id:'91014',role:'marketing',name:'Маркетинг'},
 ] as const satisfies readonly {id:string;role:Role;name:string}[];
+const openCabinetMemberIds=new Set<string>(openCabinetActors.map(actor=>actor.id));
 async function ensureOpenRoster(db:D1Database){
  const now=Date.now();
  const statements=openCabinetActors.flatMap(actor=>[
@@ -189,8 +191,8 @@ export async function checkWorkspaces(db:D1Database){
 
 export async function handleWork(req:Request,path:string[],db:D1Database,config:WorkConfig){
  try{
-  const openCabinets=!!(config.openCabinets||config.preview);
-  if(openCabinets&&!/^\d{1,16}$/.test(config.ownerId))config={...config,ownerId:openCabinetActors[0].id};
+  const openCabinets=!!config.openCabinets;
+  if(openCabinets&&!/^\d{1,16}$/.test(config.ownerId))config={...config,ownerId:'10001'};
   if(config.notifications)config={...config,notifications:{...config.notifications,ownerId:config.ownerId}};
   let route=path.join('/');
   if(req.method==='GET'&&route==='app-build')return reply({build});
@@ -398,7 +400,6 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
   }
   if(req.method==='POST'&&route==='open-session'){
    if(!openCabinets)throw new Denied(400,'Открытый режим кабинетов выключен');
-   if(typeof config.openViewer?.sub!=='string'||!config.openViewer.sub.trim())throw new Denied(401,'Откройте приложение после входа');
    const b=await parseBody(req);exact(b,['role']);
    if(typeof b.role!=='string'||!openCabinetActors.some(actor=>actor.role===b.role))throw new Denied(400,'Неизвестная роль кабинета');
    await ensureOpenRoster(db);
@@ -411,8 +412,8 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
     db.prepare('INSERT INTO work_sessions(token_hash,telegram_id,expires) VALUES(?,?,?)').bind(await digest(token),actor.id,now+8*3600000)
    ]);
    const secure=new URL(req.url).protocol==='https:';
-   const isOwner=member.telegram_id===config.ownerId&&member.role==='director'&&member.status==='active';
-   return Response.json({session:token,member:safeMember(member),isOwner,openCabinets:true,viewer:{sub:config.openViewer.sub,name:config.openViewer.name||''}},{headers:{...responseHeaders,Vary:'Cookie, Authorization, X-P1-View-Role, X-P1-View-Member','Set-Cookie':`${secure?'__Host-p1_work':'p1_work_local'}=${token}; Path=/; HttpOnly; SameSite=${secure?'None; Secure':'Lax'}; Max-Age=28800`}});
+   // Local demo cabinets never receive owner privileges; synthetic members are view scopes only.
+   return Response.json({session:token,member:safeMember(member),isOwner:false,openCabinets:true},{headers:{...responseHeaders,Vary:'Cookie, Authorization, X-P1-View-Role, X-P1-View-Member','Set-Cookie':`${secure?'__Host-p1_work':'p1_work_local'}=${token}; Path=/; HttpOnly; SameSite=${secure?'None; Secure':'Lax'}; Max-Age=28800`}});
   }
   const token=sessionToken(req);if(!token||token.length!==72)throw new Denied(401,'Откройте P1 CONTROL из служебного бота');
   const tokenHash=await digest(token);
@@ -424,7 +425,10 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
   const teamReviewEnabled=false;
   const internal=member.status==='active'&&Object.hasOwn(roles,member.role)&&!['customer','partner'].includes(member.role);
   const effectiveRole=workAccessRole(member.role as Role);
-  const isOwner=member.telegram_id===config.ownerId&&member.role==='director'&&member.status==='active';
+  const openCabinetSession=openCabinets&&openCabinetMemberIds.has(member.telegram_id);
+  // Open-cabinet demo identities never map to CRM owner admin, even if ids were misconfigured.
+  const isOwner=!openCabinetSession&&member.telegram_id===config.ownerId&&member.role==='director'&&member.status==='active';
+  if(openCabinetSession&&req.method!=='GET'&&!(req.method==='POST'&&route==='knowledge-search'))throw new Denied(403,'Режим просмотра: изменения отключены');
   const partnerPreview=path[0]==='partner-workspace';
   let partnerName='Феникс';
   if(partnerPreview){
