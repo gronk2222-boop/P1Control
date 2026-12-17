@@ -103,6 +103,8 @@ function prepareSection(tab:Tab){
 }
 const sessionKey='p1-work-session-v1';
 const accountKey='p1-work-account-v1';
+const openRoleKey='p1-work-open-role-v1';
+type OpenActor={id:string;role:string;name:string;label:string};
 const money=(n=0)=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(n)+' ₽';
 const shortDate=(s:string)=>new Date(s.length===10?s+'T12:00:00Z':s).toLocaleDateString('ru-RU',{day:'numeric',month:'short',timeZone:'Europe/Moscow'});
 const timeDate=(s:string)=>new Date(s).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'});
@@ -138,7 +140,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  const [rosterStatus,setRosterStatus]=useState<'waiting'|'ready'|'error'>('waiting');
  const refreshSequence=useRef(0);
  const [requestedRole,setRequestedRole]=useState('');
- const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[preview,setPreview]=useState(false),[configured,setConfigured]=useState(true);
+ const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[preview,setPreview]=useState(false),[openCabinets,setOpenCabinets]=useState(false),[openActors,setOpenActors]=useState<OpenActor[]>([]),[viewerName,setViewerName]=useState(''),[configured,setConfigured]=useState(true);
  const [tab,setTab]=useState<Tab>('Сегодня'),[selected,setSelected]=useState<string|null>(null),[cardTab,setCardTab]=useState('Обзор'),[search,setSearch]=useState(''),[pipeline,setPipeline]=useState<'sales'|'execution'>('sales'),[stageFilter,setStageFilter]=useState('Все этапы'),[person,setPerson]=useState('Все'),[attention,setAttention]=useState('Все'),[view,setView]=useState<'list'|'board'>('list');
  const [editor,setEditor]=useState<'create'|'details'|null>(null),[form,setForm]=useState(inputFields),[quick,setQuick]=useState(false),[taskComposer,setTaskComposer]=useState(false),[taskOrder,setTaskOrder]=useState(''),[taskTitle,setTaskTitle]=useState(''),[taskDue,setTaskDue]=useState(nextDeadline),[assignee,setAssignee]=useState(''),[taskId,setTaskId]=useState(''),[completing,setCompleting]=useState<Task|null>(null),[result,setResult]=useState(''),[taskFilter,setTaskFilter]=useState('Открытые');
  const [rescheduling,setRescheduling]=useState<Task|null>(null),[newDeadline,setNewDeadline]=useState('');
@@ -338,6 +340,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
   }catch{}
  }
  async function signOut(){
+  if(openCabinets){await openAsRole('director');return;}
   setBusy(true);setError('');
   try{
    await request('logout',{});clearDrafts();setEditor(null);setInquiryModal(false);
@@ -354,6 +357,17 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
   const tg=telegramApp();
   const m=await request<Me&{session:string}>('auth',previewId?{previewId}:{initData:tg?.initData||''});rememberSession(m.session,'');setRequestedRole('');await refresh();tg?.ready?.();tg?.expand?.();
  }catch(e){setError((e as Error).message);}finally{setBusy(false);setLoading(false);}}
+ async function openAsRole(role:string){
+  loadVersion.current++;setBusy(true);setError('');setNotice('');setInquirySignal(0);setInquiryOpen(null);setInquiryModal(false);setCallbackSignal(undefined);
+  viewMode.current={role:'',member:''};setViewRole('');setViewMember('');setMe(null);setData(null);setTeam([]);setSelected(null);setAccountOpen(false);setMenuOpen(false);
+  try{
+   const m=await request<Me&{session:string}>('open-session',{role});
+   rememberSession(m.session,m.member.id);setRequestedRole('');
+   try{sessionStorage.setItem(openRoleKey,role);}catch{}
+   await refresh();
+  }catch(e){setError((e as Error).message);}
+  finally{setBusy(false);setLoading(false);}
+ }
  const startSession=useEffectEvent(()=>{if(booted.current)return;booted.current=true;(async()=>{try{
   try{
    const saved=sessionStorage.getItem(sessionKey),account=sessionStorage.getItem(accountKey);
@@ -361,17 +375,27 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
    if(account&&(account==='signed-out'||/^tg-\d{1,16}$/.test(account)))manualAccount.current=account;
   }catch{}
   if(partner){await refresh();return}
-  const settings=request<{configured:boolean;preview:boolean;phoneReady?:boolean}>('status?login=1').then(status=>{
-   setPhoneReady(status.phoneReady);
-   setPreview(status.preview);setConfigured(status.configured);
-  }).catch(()=>{ /* A session or manual login can still work if status is unavailable. */ });
+  const settings=await request<{configured:boolean;preview:boolean;openCabinets?:boolean;actors?:OpenActor[];phoneReady?:boolean}>('status?login=1').catch(()=>null);
+  if(settings){
+   setPhoneReady(settings.phoneReady);
+   setPreview(settings.preview);
+   setConfigured(settings.configured||!!settings.openCabinets);
+   if(settings.openCabinets){
+    setOpenCabinets(true);
+    setOpenActors(settings.actors||[]);
+    void request<{name:string}>('viewer').then(viewer=>setViewerName(viewer.name||'')).catch(()=>{ /* Optional Grok Bot identity. */ });
+    let role='director';
+    try{role=sessionStorage.getItem(openRoleKey)||'director';}catch{}
+    if(!settings.actors?.some(actor=>actor.role===role))role='director';
+    await openAsRole(role);
+    return;
+   }
+  }
   const session=async()=>{
    if(await prepareTelegram()){await signIn();return}
    if(manualAccount.current!=='signed-out')try{await refresh();}catch(e){if((e as {status?:number}).status!==401)throw e;}
   };
   await session();
-  // Once authenticated, the availability check must not hold the dashboard open.
-  if(!currentData.current)await settings;
  }catch(e){setError((e as Error).message);}finally{setLoading(false);}})();});
  useEffect(()=>{startSession()},[]);
  const [offline,setOffline]=useState(false);
@@ -604,10 +628,11 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  if(tab==='Кабинет Феникса'&&ownerControls&&me?.member.status==='active')return <main className="p1-app phoenix-workspace"><button className="p1-primary" onClick={()=>setFullPartner({id:'phoenix',name:'Феникс'})}>Открыть рабочий кабинет руководителя Феникса</button><WorkPartnerPilot request={request} onExit={()=>go('Партнёры по России')}/></main>;
  return <div className={'p1-app'+(salesScreen&&me?.member.status==='active'?' p1-sales-workspace':'')+(role==='manager'?' p1-is-manager':'')}>
  <div className="p1-layout" inert={modalActive}>
- <WorkNavigation open={menuOpen} onClose={()=>setMenuOpen(false)}><a className="p1-brand" href="/work"><span>P1</span><div><b>CONTROL</b><small>ПРОИЗВОДСТВО №1</small></div></a><div className="p1-workspace"><span className="dot"/>Рабочее пространство</div>{me?.member.status==='active'&&<nav>{external?<><button className={tab==='Биржа СПК'?'active':''} onClick={()=>go('Биржа СПК')}><Users size={19}/>Биржа СПК</button><button onClick={()=>go('Календарь')}>Календарь</button>{role==='partner'&&<button onClick={()=>go('Счета и реквизиты')}>Счета и реквизиты</button>}</>:navigation}</nav>}<div className="p1-sidebar-foot"><ShieldCheck size={18}/><p>Доступ по рабочей роли</p>{me&&<div className="p1-user"><span>{(displayName||me.member.name)[0]}</span><div><b>{displayName}</b><small>{labels[selectedRole]}</small></div></div>}{me?.member.status==='active'&&!viewRole&&<button className="p1-secondary p1-signout" onClick={signOut}>Выйти из CRM</button>}</div></WorkNavigation>
+ <WorkNavigation open={menuOpen} onClose={()=>setMenuOpen(false)}><a className="p1-brand" href="/work"><span>P1</span><div><b>CONTROL</b><small>ПРОИЗВОДСТВО №1</small></div></a><div className="p1-workspace"><span className="dot"/>Рабочее пространство</div>{me?.member.status==='active'&&<nav>{external?<><button className={tab==='Биржа СПК'?'active':''} onClick={()=>go('Биржа СПК')}><Users size={19}/>Биржа СПК</button><button onClick={()=>go('Календарь')}>Календарь</button>{role==='partner'&&<button onClick={()=>go('Счета и реквизиты')}>Счета и реквизиты</button>}</>:navigation}</nav>} <div className="p1-sidebar-foot"><ShieldCheck size={18}/><p>Доступ по рабочей роли</p>{me&&<div className="p1-user"><span>{(displayName||me.member.name)[0]}</span><div><b>{displayName}</b><small>{labels[selectedRole]}</small></div></div>}{me?.member.status==='active'&&!viewRole&&!openCabinets&&<button className="p1-secondary p1-signout" onClick={signOut}>Выйти из CRM</button>}</div></WorkNavigation>
  <main className="p1-main" inert={menuOpen}>{partner&&<button className="p1-secondary" onClick={onExit}>Выйти из кабинета партнёра</button>}
- {preview&&<div className="p1-preview"><span>Локальная проверка · отдельная база</span><button disabled={busy} onClick={()=>signIn('owner')}>Руководитель</button><button disabled={busy} onClick={()=>signIn('employee')}>Сотрудник</button></div>}
- {!partner&&!loading&&<WorkUpdate busy={busy||offline||modalActive} settings={tab==='Приложение и вход'&&me?.member.status==='active'}/>}
+ {openCabinets&&<div className="p1-preview p1-open-cabinets"><span>Открытый кабинет{viewerName?` · ${viewerName}`:''} · выбор роли как в демо</span><label>Посмотреть как <select aria-label="Рабочая роль кабинета" disabled={busy||loading} value={me?.member.role||'director'} onChange={event=>void openAsRole(event.target.value)}>{(openActors.length?openActors:[{id:'10001',role:'director',name:'Руководитель',label:'Руководитель'}]).map(actor=><option key={actor.role} value={actor.role}>{actor.label||actor.name}</option>)}</select></label></div>}
+ {preview&&!openCabinets&&<div className="p1-preview"><span>Локальная проверка · отдельная база</span><button disabled={busy} onClick={()=>signIn('owner')}>Руководитель</button><button disabled={busy} onClick={()=>signIn('employee')}>Сотрудник</button></div>}
+ {!partner&&!loading&&!openCabinets&&<WorkUpdate busy={busy||offline||modalActive} settings={tab==='Приложение и вход'&&me?.member.status==='active'}/>}
  {offline&&<p className="p1-error" role="status">Нет сети. Данные могут устареть. При восстановлении связи CRM обновит данные без повторной отправки изменений.</p>}
  <div className="p1-topbar">{me?.member.status==='active'&&<button className="p1-menu-toggle" aria-label="Открыть меню" aria-expanded={menuOpen} aria-controls="p1-work-menu" onClick={()=>setMenuOpen(true)}><Menu size={19}/><span>Меню</span></button>}<span><strong className="p1-company-mark">{partner?.name||'Производство №1'}</strong> <ChevronRight size={13}/><b>{me?.member.status==='active'?title:'Вход'}</b></span><div>{me&&!viewRole?<button className={'p1-account-toggle'+(role==='director'?' p1-lead-account':'')} aria-label={'Аккаунт · '+labels[me.member.role]} onClick={openAccount}><span className="p1-account-emblem" aria-hidden="true">{role==='director'?<ShieldCheck size={14}/>:<Users size={14}/>}</span><span>{labels[me.member.role]}</span><ChevronRight size={13} aria-hidden="true"/></button>:viewRole?<span>{labels[viewRole]}</span>:null}<button className="p1-icon" aria-label="Обновить данные" disabled={busy||!me} onClick={()=>refresh().catch(e=>setError(e.message))}><RefreshCw size={17}/></button></div></div>
  {me?.member.status==='active'&&<nav className="p1-location-bar" aria-label="Навигация по CRM">
@@ -623,7 +648,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
   {!external&&<button className="p1-primary" disabled={busy} onClick={()=>go('Секретарь')}><ClipboardList size={17}/>Секретарь</button>}
  </>}{me?.member.status==='active'&&!external&&!salesScreen&&hasObjectWorkspace&&['Сегодня','Сделки','Задачи','Обращения'].includes(tab)&&<button className="p1-primary p1-desktop-add" disabled={busy} onClick={()=>tab==='Обращения'?newInquiry():tab==='Задачи'?addTask():commercial?create():addTask()}><Plus size={18}/>{tab==='Обращения'?'Записать звонок':tab==='Задачи'?'Новая задача':commercial?'Новая сделка':'Новая задача'}</button>}</div></header>}
  {error&&!modalActive&&<div className="p1-error" role="alert">{error}</div>}{notice&&!modalActive&&<div className="p1-success" role="status"><Check size={17}/>{notice}</div>}
- {loading?<Empty title="Проверяем вход…" action={<button className="p1-link" onClick={()=>window.location.reload()}>Повторить загрузку</button>}/>:!configured?<Empty title="Подключение готовится" text="Вход команды ещё не включён руководителем." icon={<LockKeyhole/>}/>:!me?<section className="p1-login"><h1>Личный кабинет P1 CONTROL</h1><WorkSms initialConfigured={phoneReady} request={request} onLogin={finishManualSignIn}/><details><summary>Войти по паролю сотрудника</summary><PasswordLogin onLogin={passwordSignIn}/></details><details><summary>Войти через служебный Telegram</summary><WorkBrowserLogin onLogin={browserSignIn}/><a className="p1-secondary" href="https://t.me/example_invalid_bot?start=crm" target="_blank" rel="noopener noreferrer">Открыть служебного бота <ArrowUpRight size={16}/></a></details><details><summary>Установить приложение</summary><WorkApp request={request}/></details></section>:me.member.status!=='active'?<section className="p1-login"><ShieldCheck size={42}/>
+ {loading?<Empty title={openCabinets?'Открываем кабинет…':'Проверяем вход…'} action={<button className="p1-link" onClick={()=>window.location.reload()}>Повторить загрузку</button>}/>:!configured&&!openCabinets?<Empty title="Подключение готовится" text="Вход команды ещё не включён руководителем." icon={<LockKeyhole/>}/>:!me&&openCabinets?<Empty title="Не удалось открыть кабинет" text={error||'Выберите роль ещё раз.'} action={<button className="p1-primary" disabled={busy} onClick={()=>void openAsRole('director')}>Открыть как руководитель</button>}/>:!me?<section className="p1-login"><h1>Личный кабинет P1 CONTROL</h1><WorkSms initialConfigured={phoneReady} request={request} onLogin={finishManualSignIn}/><details><summary>Войти по паролю сотрудника</summary><PasswordLogin onLogin={passwordSignIn}/></details><details><summary>Войти через служебный Telegram</summary><WorkBrowserLogin onLogin={browserSignIn}/><a className="p1-secondary" href="https://t.me/example_invalid_bot?start=crm" target="_blank" rel="noopener noreferrer">Открыть служебного бота <ArrowUpRight size={16}/></a></details><details><summary>Установить приложение</summary><WorkApp request={request}/></details></section>:me.member.status!=='active'?<section className="p1-login"><ShieldCheck size={42}/>
   <h2>{me.member.requestedRole?'Ожидаем подтверждения':'Выберите рабочую роль'}</h2>
   <p>{me.member.requestedRole?<><strong>{labels[me.member.requestedRole]}</strong> · заявка у руководителя.</>:'Выберите свой кабинет. После подтверждения руководителем здесь откроются ваши рабочие разделы.'}</p>
   {roleForm}

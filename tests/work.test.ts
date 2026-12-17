@@ -200,6 +200,26 @@ test('Production refuses preview login, unauthenticated access, missing config, 
   assert.equal((await handleWork(req('auth',{initData:signed('10001')},'','https://evil.test'),['auth'],db,config)).status,403);
   const request=req('overview');request.headers.set('cookie','__Host-p1_work='+'a'.repeat(72));assert.equal((await handleWork(request,['overview'],db,config)).status,401);
   assert.equal((await call(db,'auth',{initData:'not-signed'})).status,401);
+  assert.equal((await call(db,'open-session',{role:'director'})).status,400);
+ }finally{db.sqlite.close();}
+});
+test('Open cabinets mint a role session without Telegram and keep role ACL',async()=>{
+ const db=database();const open={...config,openCabinets:true as const};try{
+  const status=await (await call(db,'status',undefined,'',open)).json() as {configured:boolean;openCabinets:boolean;actors:{role:string}[]};
+  assert.equal(status.configured,true);assert.equal(status.openCabinets,true);assert.ok(status.actors.some(actor=>actor.role==='installer'));
+  assert.equal((await call(db,'overview',undefined,'',open)).status,401);
+  assert.equal((await call(db,'open-session',{role:'unknown'},'',open)).status,400);
+  const director=await call(db,'open-session',{role:'director'},'',open);assert.equal(director.status,200,await director.clone().text());
+  const directorSession=(await director.json() as {session:string;member:{role:string};isOwner:boolean});
+  assert.equal(directorSession.member.role,'director');assert.equal(directorSession.isOwner,true);assert.equal(directorSession.session.length,72);
+  assert.equal((await call(db,'overview',undefined,directorSession.session,open)).status,200);
+  const manager=await call(db,'open-session',{role:'manager'},'',open);assert.equal(manager.status,200);
+  const managerSession=(await manager.json() as {session:string;member:{role:string};isOwner:boolean});
+  assert.equal(managerSession.member.role,'manager');assert.equal(managerSession.isOwner,false);
+  assert.equal((await call(db,'team',undefined,managerSession.session,open)).status,403);
+  assert.equal((await call(db,'team',undefined,directorSession.session,open)).status,200);
+  const installer=await (await call(db,'open-session',{role:'installer'},'',open)).json() as {session:string};
+  assert.equal((await call(db,'approve',{telegramId:'10002',role:'manager'},installer.session,open)).status,403);
  }finally{db.sqlite.close();}
 });
 test('Signed identity is consumed exactly once and role does not come from username or body',async()=>{

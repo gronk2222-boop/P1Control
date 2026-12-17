@@ -76,9 +76,28 @@ import {mergeAttendanceImport,saveAttendance,timesheetOverview,type TimesheetSta
 import {assignableWorkRoles,canRequestWorkRole,isRequestableWorkRole,workAccessRole,staffRoleRequesters} from './work-roles.ts';
 type Member={telegram_id:string;name:string;username:string;role:string;status:string;joined_at:number;requested_role?:string|null};
 type Identity={telegramId:string;name:string;username:string;authDate:number;replayKey:string};
-export type WorkConfig={attendanceImport?:string;workshopRoster?:string;salesBridgeKey?:string;telegramChatToken?:string;sms?:SmsRuntime;corporateMail?:CorporateMailRuntime;botId:string;ownerId:string;knowledge?:KnowledgeRuntime;accountingFiles?:InstallerFileRuntime;installerFiles?:InstallerFileRuntime;notifications?:NotificationRuntime;preview?:boolean;teamReview?:boolean;verify?:(raw:string,botId:string,maxAgeSeconds?:number)=>Promise<Identity>};
+export type WorkConfig={attendanceImport?:string;workshopRoster?:string;salesBridgeKey?:string;telegramChatToken?:string;sms?:SmsRuntime;corporateMail?:CorporateMailRuntime;botId:string;ownerId:string;knowledge?:KnowledgeRuntime;accountingFiles?:InstallerFileRuntime;installerFiles?:InstallerFileRuntime;notifications?:NotificationRuntime;preview?:boolean;openCabinets?:boolean;teamReview?:boolean;verify?:(raw:string,botId:string,maxAgeSeconds?:number)=>Promise<Identity>};
 type WorkState=TimesheetState & PartnerState & DocumentState & DepartmentState & SecretaryState & CalendarState & BillingState & OperationsState & EngineeringState & WorkshopState & {costSheets?:Sheet[];cash?:CashState;orderRequests?:{key:string;actor:string;digest:string;orderId:string}[];payments?:{id:string;orderId:string;amount:number;at:string;actorId:string}[]};
 const staffRoles:readonly Role[]=assignableWorkRoles;
+/** Open /work cabinets without Telegram or password login — role is chosen in the UI. */
+export const openCabinetActors=[
+ {id:'10001',role:'director',name:'Руководитель'},
+ {id:'10012',role:'deputy',name:'Заместитель директора'},
+ {id:'10002',role:'manager',name:'Менеджер'},
+ {id:'10004',role:'engineer',name:'Инженер'},
+ {id:'10008',role:'installer',name:'Монтажник / замерщик'},
+ {id:'10005',role:'production',name:'Производство'},
+ {id:'10010',role:'accountant',name:'Бухгалтер'},
+ {id:'10011',role:'logistician',name:'Логист'},
+ {id:'10013',role:'lawyer',name:'Юрист'},
+ {id:'10014',role:'marketing',name:'Маркетинг'},
+] as const satisfies readonly {id:string;role:Role;name:string}[];
+async function ensureOpenRoster(db:D1Database){
+ const now=Date.now();
+ await db.batch(openCabinetActors.map(actor=>db.prepare(
+  "INSERT INTO work_members(telegram_id,name,username,role,status,joined_at,requested_role) VALUES(?,?,?,?,?,?,NULL) ON CONFLICT(telegram_id) DO UPDATE SET name=excluded.name,role=excluded.role,status='active',requested_role=NULL"
+ ).bind(actor.id,actor.name,'',actor.role,'active',now)));
+}
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers:{...responseHeaders,Vary:'Cookie, Authorization, X-P1-Expected-Member, X-P1-View-Role, X-P1-View-Member'}});
 const exact=(b:Record<string,unknown>,keys:string[])=>{if(Object.keys(b).some(k=>!keys.includes(k)))throw new Denied(400,'Недопустимые поля запроса');};
 function text(value:unknown,max=200,required=false){if(typeof value!=='string'||value.length>max||(required&&!value.trim()))throw new Denied(400,'Проверьте текстовые поля');return value.trim();}
@@ -165,6 +184,8 @@ export async function checkWorkspaces(db:D1Database){
 
 export async function handleWork(req:Request,path:string[],db:D1Database,config:WorkConfig){
  try{
+  const openCabinets=!!(config.openCabinets||config.preview);
+  if(openCabinets&&!/^\d{1,16}$/.test(config.ownerId))config={...config,ownerId:openCabinetActors[0].id};
   if(config.notifications)config={...config,notifications:{...config.notifications,ownerId:config.ownerId}};
   let route=path.join('/');
   if(req.method==='GET'&&route==='app-build')return reply({build});
@@ -235,10 +256,16 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
    const telegram=/^\d{5,16}$/.test(config.botId)&&/^\d{1,16}$/.test(config.ownerId);
    // Use only the same public boolean exposed by sms-status. Older installations
    // without the table fall back to the original phone setup request.
-   const status:{preview:boolean;phoneReady?:boolean}={preview:!!config.preview};
+   const status:{preview:boolean;openCabinets?:boolean;actors?:{id:string;role:string;name:string;label:string}[];phoneReady?:boolean}={preview:!!config.preview};
    if(new URL(req.url).searchParams.get('login')==='1'&&!sessionToken(req)){
     try{status.phoneReady=!!await db.prepare("SELECT 1 FROM work_sms_settings WHERE id='smsru'").first()}
     catch{/* sms-status initializes missing tables on first use. */}
+   }
+   if(openCabinets){
+    await ensureOpenRoster(db);
+    status.openCabinets=true;
+    status.actors=openCabinetActors.map(actor=>({id:actor.id,role:actor.role,name:actor.name,label:roles[actor.role]}));
+    return reply({configured:true,...status});
    }
    if(telegram)return reply({configured:true,...status});
    await passwordTables(db);
@@ -363,6 +390,23 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
    headers.append('Set-Cookie',`${secure?'__Host-p1_work':'p1_work_local'}=; Path=/; HttpOnly; SameSite=${secure?'None; Secure':'Lax'}; Max-Age=0`);
    headers.append('Set-Cookie',`${secure?'__Host-p1_app':'p1_app_local'}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure?'; Secure':''}`);
    return Response.json({ok:true},{headers});
+  }
+  if(req.method==='POST'&&route==='open-session'){
+   if(!openCabinets)throw new Denied(400,'Открытый режим кабинетов выключен');
+   const b=await parseBody(req);exact(b,['role']);
+   if(typeof b.role!=='string'||!openCabinetActors.some(actor=>actor.role===b.role))throw new Denied(400,'Неизвестная роль кабинета');
+   await ensureOpenRoster(db);
+   const actor=openCabinetActors.find(entry=>entry.role===b.role)!;
+   const member=await db.prepare('SELECT * FROM work_members WHERE telegram_id=?').bind(actor.id).first<Member>();
+   if(!member||member.status!=='active')throw new Denied(503,'Не удалось открыть кабинет роли');
+   const now=Date.now(),token=crypto.randomUUID()+crypto.randomUUID();
+   await db.batch([
+    db.prepare('DELETE FROM work_sessions WHERE expires<?').bind(now),
+    db.prepare('INSERT INTO work_sessions(token_hash,telegram_id,expires) VALUES(?,?,?)').bind(await digest(token),actor.id,now+8*3600000)
+   ]);
+   const secure=new URL(req.url).protocol==='https:';
+   const isOwner=member.telegram_id===config.ownerId&&member.role==='director'&&member.status==='active';
+   return Response.json({session:token,member:safeMember(member),isOwner,openCabinets:true},{headers:{...responseHeaders,Vary:'Cookie, Authorization, X-P1-View-Role, X-P1-View-Member','Set-Cookie':`${secure?'__Host-p1_work':'p1_work_local'}=${token}; Path=/; HttpOnly; SameSite=${secure?'None; Secure':'Lax'}; Max-Age=28800`}});
   }
   const token=sessionToken(req);if(!token||token.length!==72)throw new Denied(401,'Откройте P1 CONTROL из служебного бота');
   const tokenHash=await digest(token);
