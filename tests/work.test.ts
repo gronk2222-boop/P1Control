@@ -204,10 +204,11 @@ test('Production refuses preview login, unauthenticated access, missing config, 
  }finally{db.sqlite.close();}
 });
 test('Open cabinets mint a role session without Telegram and keep role ACL',async()=>{
- const db=database();const open={...config,openCabinets:true as const};try{
+ const db=database();const open={...config,openCabinets:true as const,openViewer:{sub:'user:1',name:'Viewer'}};try{
   const status=await (await call(db,'status',undefined,'',open)).json() as {configured:boolean;openCabinets:boolean;actors:{role:string}[]};
   assert.equal(status.configured,true);assert.equal(status.openCabinets,true);assert.ok(status.actors.some(actor=>actor.role==='installer'));
   assert.equal((await call(db,'overview',undefined,'',open)).status,401);
+  assert.equal((await call(db,'open-session',{role:'director'},'',{...config,openCabinets:true})).status,401);
   assert.equal((await call(db,'open-session',{role:'unknown'},'',open)).status,400);
   const director=await call(db,'open-session',{role:'director'},'',open);assert.equal(director.status,200,await director.clone().text());
   const directorSession=(await director.json() as {session:string;member:{role:string};isOwner:boolean});
