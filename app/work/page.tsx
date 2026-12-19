@@ -55,6 +55,15 @@ const WorkAccounting=deferredSection(()=>import('../../components/work-accountin
 const WorkInstallers=deferredSection(()=>import('../../components/work-installers'));
 const WorkNotifications=deferredSection(()=>import('../../components/work-notifications'));
 const WorkClientConversation=deferredSection(()=>import('../../components/work-client-conversation'));
+
+function CalculatorPlaceholder(){
+ const [attempted,setAttempted]=useState(false);
+ return <section className="p1-panel">
+  <h2>Калькулятор СПК</h2>
+  <button type="button" className="p1-primary" onClick={()=>setAttempted(true)}>Рассчитать</button>
+  <p className="p1-file-status" role="status">{attempted?'Расчёт пока недоступен':''}</p>
+ </section>;
+}
 const WorkInquiries=deferredSection(()=>import('../../components/work-inquiries'));
 const WorkDirectory=deferredSection(async()=>({default:(await import('../../components/work-operations')).WorkDirectory}));
 const WorkStock=deferredSection(async()=>({default:(await import('../../components/work-operations')).WorkStock}));
@@ -744,7 +753,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
    go('Сегодня');setDirectory({rows,initialKey:key,title:match[1]==='glass-catalog-rows'?'Поставщики стекла':'Металлические двери'});
   }catch(e){setError((e as Error).message)}
  }} expenseOrders={!viewRole&&['director','engineer','accountant','manager'].includes(role)?orders:undefined} request={request} availableSections={availableSections.map(item=>item.id)} onNavigate={section=>go(section as Tab)}/>}
- {tab==='Калькулятор'&&!external&&role!=='engineer'&&<section className="p1-panel"><h2>Калькулятор СПК</h2><p>Расчёт изделий и коммерческое предложение. Результат проверяет менеджер перед отправкой заказчику.</p><a className="p1-primary" href="https://proizvodstvo1-calculator.invalid/" target="_blank" rel="noopener noreferrer">Открыть калькулятор ↗</a><iframe className="p1-calculator-frame" title="Калькулятор СПК" src="https://proizvodstvo1-calculator.invalid/" loading="lazy"/></section>}
+ {tab==='Калькулятор'&&!external&&role!=='engineer'&&<CalculatorPlaceholder/>}
  {tab==='Мои заметки'&&!external&&<WorkCalendar notesOnly request={request} readOnly={!!viewRole} onOpen={()=>go('Календарь')}/>}
  {tab==='Календарь'&&<WorkCalendar key={role+':'+viewMember} initialDay={calendarDay} onTask={!external&&(!viewRole||me.isOwner)&&['director','engineer'].includes(role)?day=>openTeamTask(day,'Календарь'):undefined} request={request} readOnly={!!viewRole} onOpen={(id,day)=>{setCalendarDay(day);if(role==='logistician')go('Логистика');else if(id.startsWith('department:marketing:'))go('Маркетинг');else if(id.startsWith('department:lawyer:'))go('Юридический отдел');else if(id.startsWith('department:')){go('Задачи команды');setTeamTask({id:id.split(':').at(-1),returnTo:'Календарь'})}else if(id.startsWith('task:'))go('Задачи');else if(id.startsWith('visit:'))go('Монтажники');else if(id.startsWith('trip:'))go('Логистика');else if(id.startsWith('callback:'))go('Обращения');else if(id.startsWith('bill:'))go('Счета и реквизиты')}}/>}
  {(tab==='Реквизиты'||tab==='Почта')&&!external&&<WorkCorporateMail key={tab+':'+role+':'+viewMember} request={request} mode={tab==='Реквизиты'?'requisites':'mail'} readOnly={!!viewRole}/>}

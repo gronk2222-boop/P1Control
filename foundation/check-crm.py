@@ -8,11 +8,12 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from email.message import EmailMessage
+from urllib.parse import urlsplit
 
 import httpx
 import psycopg
 from aiosmtpd.controller import Controller
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 crm = os.environ["P1_CRM_URL"]
 api = os.environ["P1_API_URL"]
@@ -99,6 +100,27 @@ def browser_check(inbound):
         page.get_by_role("log", name="История переписки").get_by_text(inbound, exact=True).wait_for(timeout=15000)
         if screenshot := os.environ.get("P1_CRM_SCREENSHOT"):
             page.screenshot(path=screenshot)
+
+        # The existing CRM navigation must reach a local-only calculator placeholder.
+        calculation_requests = []
+
+        def observe_request(request):
+            url = urlsplit(request.url)
+            if (url.hostname == "proizvodstvo1-calculator.invalid"
+                    or url.path.startswith(("/api/calculate/", "/api/work/project-calculation/", "/api/spk/"))):
+                calculation_requests.append(url.path)
+
+        page.on("request", observe_request)
+        page.keyboard.press("Escape")
+        page.get_by_role("button", name="Все разделы", exact=True).click()
+        page.get_by_role("button", name="Калькулятор СПК").click()
+        panel = page.locator("section.p1-panel").filter(has=page.get_by_role("heading", name="Калькулятор СПК"))
+        assert panel.get_by_role("status").inner_text() == ""
+        panel.get_by_role("button", name="Рассчитать", exact=True).click()
+        expect(panel.get_by_role("status")).to_have_text("Расчёт пока недоступен")
+        assert panel.locator("iframe, a").count() == 0
+        assert calculation_requests == [], calculation_requests
+        print("Calculator placeholder shown; calculator requests: 0")
         browser.close()
         return live["id"]
 
