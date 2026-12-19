@@ -1,6 +1,7 @@
 'use client';
 import {useEffectEvent,useLayoutEffect,useEffect,useRef,useState,type ReactNode} from 'react';
 
+import WorkClientConversation from './work-client-conversation';
 import CardDraft from './card-draft';
 import {draftStore} from '../lib/work-resilience';
 import Assist from './p1-assist';
@@ -13,10 +14,10 @@ import {moscowDay} from '../lib/workflow-shared';
 const when=(s:string)=>new Date(s).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'});
 const localTime=(s:string)=>s?new Date(Date.parse(s)+3*3600000).toISOString().slice(0,16):'';
 const initial={client:'',phone:'',source:'Телефон',subject:'',status:'Новое',callback:'',note:''};
-type Props={draftScope:string;slot:HTMLElement|null;manager:string;request:(path:string)=>Promise<Blob>;callbackSignal?:{period:CallbackPeriod;request:number};openSignal?:{id:string;nonce:number}|null;rows:InquiryRow[];orders:{id:string;phone?:string}[];visible:boolean;createSignal:number;busy:boolean;error:string;act:(action:string,body:unknown,message:string)=>Promise<unknown>;onOpenOrder:(id:string)=>void;onClear:()=>void;onModalChange:(value:boolean)=>void};
-export default function WorkInquiries({draftScope,slot,manager,request,callbackSignal,openSignal,rows,orders,visible,createSignal,busy,error,act,onOpenOrder,onModalChange,onClear}:Props){
+type Props={hideConversation?:boolean;draftScope:string;slot:HTMLElement|null;manager:string;request:<T=unknown>(path:string,body?:unknown)=>Promise<T>;callbackSignal?:{period:CallbackPeriod;request:number};openSignal?:{id:string;nonce:number}|null;rows:InquiryRow[];orders:{id:string;phone?:string}[];visible:boolean;createSignal:number;busy:boolean;error:string;act:(action:string,body:unknown,message:string)=>Promise<unknown>;onOpenOrder:(id:string)=>void;onClear:()=>void;onModalChange:(value:boolean)=>void};
+export default function WorkInquiries({hideConversation,draftScope,slot,manager,request,callbackSignal,openSignal,rows,orders,visible,createSignal,busy,error,act,onOpenOrder,onModalChange,onClear}:Props){
  async function downloadMail(id:string,n:string,name:string){
-  try{const file=await request('sales-mail-file/'+id+'/'+n);const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+  try{const file=await request<Blob>('sales-mail-file/'+id+'/'+n);const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
   catch{alert('Не удалось загрузить файл. Проверьте доступ к заявке.')}
  }
  const [query,setQuery]=useState(''),[status,setStatus]=useState('Все'),[period,setPeriod]=useState<CallbackPeriod>('Все'),[editing,setEditing]=useState<InquiryRow|'new'|null>(null),[form,setForm]=useState(initial),[id,setId]=useState(''),[converting,setConverting]=useState(false),[deal,setDeal]=useState({title:'',address:'',system:'',quantity:'1',area:'0',due:''});
@@ -56,7 +57,7 @@ export default function WorkInquiries({draftScope,slot,manager,request,callbackS
  {list.length?<div className="p1-inquiry-grid">{list.map(i=><article className="p1-inquiry-card" key={i.id}><button className="p1-inquiry-open" onClick={()=>open(i)}><div className="p1-order-top"><span>{i.orderId?i.status:inquirySalesStage(i)}</span><span>{i.managerName}</span></div><h3>{i.client}</h3><p>{i.subject}</p><small>{i.source}</small>{i.callback&&!i.orderId&&i.status!=='Отказ'&&i.status!=='В сделке'&&<div className={'p1-next-task '+(Date.parse(i.callback)<Date.now()?'late':'')}><Clock3 size={15}/>Перезвонить: {when(i.callback)}</div>}</button><div className="p1-inquiry-foot"><a href={'tel:'+i.phone.replace(/[^+\d]/g,'')}><Phone size={15}/>{i.phone}</a><button className="p1-link" onClick={()=>i.orderId?onOpenOrder(i.orderId):open(i)}>{i.orderId?'Сделка':'Результат звонка'}<ArrowRight size={15}/></button></div></article>)}</div>:<div className="p1-empty"><Phone size={28}/><h3>{rows.length?'Обращений по этим условиям нет':'Запишите первое обращение'}</h3><p>{rows.length?'Измените поиск или фильтры.':'Достаточно телефона, имени и краткого запроса. Объект можно создать позже.'}</p></div>}
  <p className="p1-file-status">Время указано по Москве. Перезвоны отображаются в CRM; напоминания в Telegram подключаются руководителем в разделе «Команда». «Записать звонок» сохраняет заметку о разговоре.</p>
  </section>,slot)}
- {editing&&<InquiryModal title={converting?'Перевести в сделку':selected?'Обращение · '+selected.client:'Новый клиент · обращение'} busy={busy} onClose={close}>
+ {editing&&<InquiryModal title={converting?'Перевести в сделку':selected?'Обращение · '+selected.client:'Новый клиент · обращение'} busy={busy} onClose={close} chat={selected&&!converting&&!hideConversation?<WorkClientConversation key={selected.id} request={request} kind="inquiry" id={selected.id}/>:undefined}>
  {error&&<div className="p1-error" role="alert">{error}</div>}
  {editing==='new'&&<CardDraft scope={draftScope} kind="inquiry" id={id} form={form} disabled={busy} reset={newInquiry}/>}
  {conflict&&<div className="p1-assignment-conflict" role="alert">Обращение изменилось. Загрузите актуальную карточку перед сохранением.<button className="p1-link" disabled={busy} onClick={()=>latest&&open(latest)}>Загрузить актуальные данные</button></div>}
@@ -87,9 +88,9 @@ export default function WorkInquiries({draftScope,slot,manager,request,callbackS
  </>;
 }
 function Input({label,onChange,...props}:{label:string;onChange:(v:string)=>void}&Omit<React.InputHTMLAttributes<HTMLInputElement>,'onChange'>){return <label>{label}<input {...props} onChange={e=>onChange(e.target.value)}/></label>}
-function InquiryModal({title,busy,onClose,children}:{title:string;busy:boolean;onClose:()=>void;children:ReactNode}){
+function InquiryModal({title,busy,onClose,children,chat}:{title:string;busy:boolean;onClose:()=>void;children:ReactNode;chat?:ReactNode}){
  const ref=useRef<HTMLElement>(null),close=useRef(onClose);useLayoutEffect(()=>{close.current=onClose;},[onClose]);
  useEffect(()=>{const previous=document.activeElement as HTMLElement,overflow=document.body.style.overflow;document.body.style.overflow='hidden';ref.current?.focus();return()=>{document.body.style.overflow=overflow;previous?.focus()}},[]);
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!busy){e.preventDefault();close.current()}if(e.key==='Tab'){const nodes=ref.current?.querySelectorAll<HTMLElement>('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled])');if(!nodes?.length){e.preventDefault();return}const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&(document.activeElement===first||document.activeElement===ref.current)){e.preventDefault();last.focus()}else if(!e.shiftKey&&(document.activeElement===last||document.activeElement===ref.current)){e.preventDefault();first.focus()}}};document.addEventListener('keydown',key);return()=>document.removeEventListener('keydown',key)},[busy]);
- return createPortal(<div className="p1-overlay" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)onClose()}}><section ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="p1-dialog"><button className="p1-dialog-close" aria-label="Закрыть окно" disabled={busy} onClick={onClose}><X size={20}/></button><h2>{title}</h2>{children}</section></div>,document.querySelector('.p1-app')||document.body);
+ return createPortal(<div className="p1-overlay" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)onClose()}}><section ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={"p1-dialog"+(chat?" p1-dialog-wide p1-chat-dialog":"")}><button className="p1-dialog-close" aria-label="Закрыть окно" disabled={busy} onClick={onClose}><X size={20}/></button><h2>{title}</h2>{chat?<div className="p1-conversation-layout"><div className="p1-conversation-info">{children}</div>{chat}</div>:children}</section></div>,document.querySelector('.p1-app')||document.body);
 }
