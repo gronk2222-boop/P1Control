@@ -799,3 +799,202 @@ html:has(.p1-profile-dialog[open]),html:has(.p1-profile-dialog[open]) body,html:
 .p1-client-conversation>.p1-error{margin:8px 12px}
 @media(max-width:900px){.p1-conversation-layout{grid-template-columns:1fr}.p1-client-conversation{position:static;height:65vh;min-height:360px}.p1-dialog.p1-chat-dialog{width:96vw}}
 .p1-inbox-preview{font-size:12px;line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;padding:6px 8px;border-radius:6px;background:#7890a117}
+
+
+/* P1 Control · interface system v2.
+ * Shared tokens, component states and motion. Existing layouts and business logic remain intact.
+ * Reference principles: Fluent 2 motion/tokens, CMS button hierarchy, Inter typography.
+ */
+.p1-app,.p1-profile-dialog {
+  --p1-ink:#182834; --p1-muted:#536779; --p1-line:#dce4e9;
+  --p1-navy:#122430; --p1-gold:#bc985f; --p1-accent:#146c62;
+  --p1-accent-hover:#0d584f; --p1-accent-soft:#e5f3ef;
+  --p1-surface:#fff; --p1-canvas:#f3f6f8; --p1-focus:#16796e;
+  --p1-radius:12px; --p1-radius-lg:16px;
+  --p1-shadow:0 2px 6px #18283408,0 1px 2px #18283406;
+  --p1-shadow-hover:0 8px 22px #172d4014,0 2px 5px #172d400b;
+  --p1-fast:140ms; --p1-medium:220ms; --p1-ease:cubic-bezier(.2,.8,.2,1);
+  --p1-nav-color:#274454; --p1-nav-tint:#f6f9fa; --p1-nav-border:#dce4e9;
+  --p1-nav-active:#e5f3ef; --p1-nav-active-border:#a4d3c7;
+  font-family:var(--p1-font,"Inter","Segoe UI",Arial,sans-serif);
+  font-size:14px; line-height:1.55; color:var(--p1-ink);
+}
+.p1-app{background:var(--p1-canvas)}
+.p1-app :is(button,input,textarea,select),.p1-profile-dialog :is(button,input,textarea,select){font-family:inherit}
+.p1-app :is(button,a,input,select,textarea,summary,[tabindex]):focus-visible,.p1-profile-dialog :is(button,a,input,select,textarea,summary):focus-visible{
+  outline:2px solid var(--p1-focus);outline-offset:3px;
+}
+.p1-app :is(button,a),.p1-profile-dialog :is(button,a){
+  transition:background-color var(--p1-fast) ease,color var(--p1-fast) ease,border-color var(--p1-fast) ease,box-shadow var(--p1-fast) ease,opacity var(--p1-fast) ease,transform var(--p1-fast) var(--p1-ease);
+}
+.p1-app button:disabled,.p1-profile-dialog button:disabled{opacity:.52;cursor:not-allowed;box-shadow:none}
+.p1-app .p1-heading h1{font-size:clamp(25px,2.4vw,36px);font-weight:730;letter-spacing:-.045em;line-height:1.17}
+.p1-app :is(.p1-section-head h2,.p1-panel h2,.p1-dialog h2){font-weight:680;letter-spacing:-.025em}
+.p1-app .p1-heading p,.p1-app .p1-section-head p{color:var(--p1-muted);font-size:13px;line-height:1.55}
+.p1-app :is(.p1-eyebrow,.p1-topbar,.p1-sale-meta){color:var(--p1-muted)}
+.p1-app .p1-topbar{background:var(--p1-surface);border-color:var(--p1-line)}
+.p1-app .p1-company-mark{background:#edf3f6;color:#274454;border-color:#dbe5e9;font-weight:650}
+.p1-app .p1-location-bar{background:var(--p1-surface);border-color:var(--p1-line)}
+.p1-app :is(.p1-topbar .p1-menu-toggle,.p1-topbar .p1-account-toggle,.p1-location-bar .p1-nav-accent){
+ background:var(--p1-nav-tint);border-color:var(--p1-line);color:var(--p1-nav-color);border-radius:10px;
+}
+.p1-app .p1-sidebar{background:var(--p1-navy);color:#c4d2da;box-shadow:8px 0 30px #152b3912}
+.p1-app .p1-brand>span{background:linear-gradient(145deg,#f1d29d,#bf9554);border-radius:12px;box-shadow:inset 0 1px 0 #fff8,0 4px 12px #0002}
+.p1-app .p1-sidebar nav button{border-radius:9px;color:#bfced7;font-size:13px;font-weight:550}
+.p1-app .p1-sidebar nav button:hover{background:#ffffff0b;color:#fff}
+.p1-app .p1-sidebar nav button.active,.p1-app.p1-is-manager .p1-sidebar nav .p1-nav-sales.active{
+ background:#24414c;color:#f7dca8;box-shadow:inset 3px 0 #e1b776;
+}
+.p1-app .p1-sidebar nav button:focus-visible{outline-color:#f1d29d}
+.p1-app .p1-sidebar .p1-workspace,.p1-app .p1-sidebar-foot{color:#a7bac5}
+.p1-app .p1-sidebar.p1-drawer{transition:transform 240ms var(--p1-ease)}
+.p1-app :is(.p1-primary,.p1-secondary,.p1-icon,.p1-mini),.p1-profile-dialog :is(.p1-primary,.p1-secondary,.p1-icon,.p1-mini){
+ border-radius:10px;font-weight:650;letter-spacing:-.008em;line-height:1.35;
+}
+.p1-app :is(.p1-primary,.p1-secondary),.p1-profile-dialog :is(.p1-primary,.p1-secondary){min-height:44px;font-size:13px}
+.p1-app .p1-primary,.p1-app .p1-main .p1-primary:not(.p1-market-links a),.p1-app .p1-main .p1-work-shortcut-heading .p1-primary.p1-telegram-shortcut,.p1-profile-dialog .p1-primary{
+ background:var(--p1-accent);color:#fff;border:1px solid var(--p1-accent);box-shadow:0 2px 5px #146c6221;
+}
+.p1-app .p1-primary:enabled:hover,.p1-app .p1-main .p1-primary:not(.p1-market-links a):enabled:hover,.p1-app .p1-main .p1-work-shortcut-heading .p1-primary.p1-telegram-shortcut:enabled:hover,.p1-profile-dialog .p1-primary:enabled:hover{
+ background:var(--p1-accent-hover);border-color:var(--p1-accent-hover);box-shadow:0 4px 12px #146c6234;
+}
+.p1-app .p1-secondary,.p1-profile-dialog .p1-secondary,.p1-app .p1-icon{
+ background:var(--p1-surface);color:#2e4759;border:1px solid #d5dfe5;box-shadow:var(--p1-shadow);
+}
+.p1-app :is(.p1-secondary,.p1-icon):enabled:hover,.p1-profile-dialog .p1-secondary:enabled:hover{background:#f0f7f5;border-color:#b6d6cc;color:var(--p1-accent-hover)}
+.p1-app .p1-link,.p1-profile-dialog .p1-link{color:var(--p1-accent-hover);font-size:13px;font-weight:600}
+.p1-app .p1-link:hover{text-decoration:underline;text-underline-offset:3px}
+.p1-app :is(.p1-primary,.p1-secondary,.p1-icon,.p1-mini):enabled:active,.p1-profile-dialog :is(.p1-primary,.p1-secondary):enabled:active{transform:translateY(1px) scale(.985)}
+.p1-app :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]),textarea,select),.p1-profile-dialog :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]),textarea,select){
+ border-color:#d4dfe5;border-radius:10px;color:var(--p1-ink);transition:border-color var(--p1-fast) ease,box-shadow var(--p1-fast) ease;
+}
+.p1-app :is(input,textarea,select):focus,.p1-profile-dialog :is(input,textarea,select):focus{border-color:var(--p1-focus)}
+.p1-app :is(input,textarea)::placeholder,.p1-profile-dialog :is(input,textarea)::placeholder{color:#687c8b;opacity:1}
+.p1-app .p1-search{background:#fff;border-color:#d4dfe5;border-radius:10px}
+.p1-app .p1-search:focus-within{border-color:var(--p1-focus);box-shadow:0 0 0 3px #146c6215}
+.p1-app .p1-search input{outline:none;box-shadow:none}
+.p1-app :is(.p1-panel,.p1-metric,.p1-order-card,.p1-inquiry-card,.p1-client,.p1-more-card,.p1-department-card,.p1-day,.p1-board,.p1-secretary-card,.p1-telegram-card){
+ border-color:var(--p1-line);border-radius:var(--p1-radius-lg);box-shadow:var(--p1-shadow);
+}
+.p1-app .p1-metric:not(.warning):not(.gold),.p1-app .p1-today-metrics.p1-metrics .p1-metric:not(.warning):not(.gold),.p1-app .p1-home-shortcuts .p1-shortcut-grid>button{background:var(--p1-surface);border-color:var(--p1-line)}
+.p1-app :is(.p1-metric b,.p1-sale-value strong,.p1-sales-summary b,.p1-balance strong,.p1-order-bottom strong,.p1-accounting-totals){font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+.p1-app .p1-metric>b{font-size:clamp(26px,3vw,34px);font-weight:720}
+.p1-app :is(.p1-metric>span,.p1-metric>small,.p1-order-card>p,.p1-task-content>span,.p1-task-time,.p1-order-top){color:var(--p1-muted)}
+.p1-app .p1-order-card h3,.p1-app .p1-inquiry-card h3{color:var(--p1-ink);font-weight:680}
+.p1-app :is(.p1-view,.p1-stage-pair,.p1-pipeline-tabs){border-radius:10px}
+.p1-app :is(.p1-view button.active,.p1-pipeline-tabs>button.active,.p1-card-tabs button.active,.p1-stage-filters button.active){color:var(--p1-accent-hover);border-color:#b6d7ce;background:var(--p1-accent-soft)}
+.p1-app :is(.p1-error,.p1-success,.p1-preview){border-radius:10px}
+.p1-app .p1-error{color:#9e332c;background:#fff2ef;border-color:#f1c6bf}
+.p1-app .p1-success{color:#176348;background:#e8f7ed;border-color:#b8dfc7}
+.p1-app .p1-dialog,.p1-profile-dialog{border-radius:18px;border:1px solid #d4dfe5;box-shadow:0 25px 90px #10243135}
+.p1-app .p1-overlay,.p1-profile-dialog::backdrop{background:#12243075}
+.p1-app .p1-dialog-close{border-radius:10px;background:#edf3f6;color:#405c6a}
+.p1-app .p1-dialog-close:hover{background:#dce8ed}
+.p1-app .p1-mobile-nav{background:#fff;border-top-color:var(--p1-line)}
+.p1-app .p1-mobile-nav>button:not(.p1-mobile-plus):is(.active,:hover,:focus-visible){background:var(--p1-accent-soft);color:var(--p1-accent-hover)}
+.p1-app .p1-mobile-nav>button.p1-mobile-plus{background:var(--p1-accent)}
+.p1-app :is(.p1-directory-table,.p1-timesheet-table,.p1-accounting-table,.p1-market-table table) th{background:#edf3f6;color:#314e60;font-weight:650}
+.p1-app :is(.p1-directory-table,.p1-timesheet-table,.p1-accounting-table,.p1-market-table table) td{border-color:var(--p1-line);font-variant-numeric:tabular-nums}
+.p1-app :is(.p1-directory-table,.p1-accounting-table,.p1-market-table table) tbody tr:hover{background:#f5f9fa}
+.p1-app .p1-sales{min-width:0;max-width:100%}
+.p1-app .p1-sales-toolbar{gap:10px;align-items:center}
+.p1-app .p1-sales-toolbar :is(select,.p1-search){min-height:44px}
+.p1-app .p1-sales-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0 20px;padding:0;border:0}
+.p1-app .p1-sales-stat{background:#fff;border:1px solid var(--p1-line);border-radius:12px;padding:12px 14px;min-width:0;box-shadow:var(--p1-shadow);display:grid;gap:4px;align-items:start;white-space:normal}
+.p1-app .p1-sales-summary>div>span{display:block;margin:0;white-space:normal}
+.p1-app .p1-sales-stat span{font-size:12px;color:var(--p1-muted);font-weight:550}
+.p1-app .p1-sales-stat strong{font-size:clamp(17px,2vw,23px);line-height:1.2;font-weight:700;letter-spacing:-.035em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.p1-app .p1-sales-stat.is-alert strong{color:#a13d34}
+.p1-app .p1-sales-stat.is-inbox strong{color:var(--p1-accent-hover)}
+.p1-app .p1-sales-board{display:flex;align-items:stretch;gap:12px;min-height:420px;max-width:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-color:#aabdc8 #e5edf1;padding:2px 2px 16px;overscroll-behavior-inline:contain}
+.p1-app .p1-sales-column{display:flex;flex-direction:column;flex:0 0 264px;min-width:264px;max-width:264px;background:#eaf0f3;border:1px solid #dbe5eb;border-top:3px solid var(--stage-color,#89a5b3);border-radius:13px;scroll-snap-align:start;transition:background-color var(--p1-fast) ease,border-color var(--p1-fast) ease}
+.p1-app .p1-sales-column.is-inbox{background:#e5f1ef;border-color:#c5ded7;border-top-color:#337b70}
+.p1-app .p1-sales-column.is-over{background:#d9eee8;border-color:#318779;box-shadow:inset 0 0 0 1px #318779}
+.p1-app .p1-sales-column>header{padding:14px 12px 10px;display:grid;gap:4px;background:transparent;border-top:0;position:static}
+.p1-app .p1-sales-column h2{color:#213a49;font-size:14px;font-weight:700;letter-spacing:-.015em;display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0}
+.p1-app .p1-sales-column h2>span{background:#fff;color:#355060;border:1px solid #d2e0e6;border-radius:7px;min-width:25px;height:24px;padding:0 5px;font-size:11px;font-variant-numeric:tabular-nums}
+.p1-app .p1-sales-column>header>p{font-size:12px;color:var(--p1-muted);margin:0;font-variant-numeric:tabular-nums}
+.p1-app .p1-sales-stack{padding:0 8px 9px;display:grid;align-content:start;gap:8px;min-width:0}
+.p1-app .p1-sale-card{background:#fff;border:1px solid #dae4e9;border-radius:11px;box-shadow:var(--p1-shadow);transition:box-shadow var(--p1-fast) ease,border-color var(--p1-fast) ease,opacity var(--p1-fast) ease,transform var(--p1-fast) var(--p1-ease)}
+.p1-app .p1-sale-card.is-inbox{border-left:3px solid #4b9b8a}
+.p1-app .p1-sale-card.is-dragging{opacity:.42;transform:scale(.97)}
+.p1-app .p1-sale-card h3{font-size:15px;line-height:1.3;color:#1b3341;margin:7px 0 4px}
+.p1-app .p1-sale-open{padding:12px 12px 8px;color:var(--p1-ink)}
+.p1-app .p1-sale-open>p{font-size:13px;color:var(--p1-muted);line-height:1.45}
+.p1-app .p1-sale-meta{font-size:11px;gap:5px}
+.p1-app .p1-sale-meta time{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.p1-app .p1-inbox-preview{background:#eef6f4;border-radius:7px;padding:8px 9px;color:#315d55!important;margin:9px 0 4px;font-size:12px!important}
+.p1-app .p1-sale-value{font-size:12px}
+.p1-app .p1-sale-value .p1-source-pill{display:inline-flex;align-items:center;background:#edf3f6;border-radius:6px;padding:3px 7px;color:#385767;font-size:11px;font-weight:600}
+.p1-app .p1-sale-value strong{color:var(--p1-ink);font-size:16px}
+.p1-app :is(.p1-sale-owner,.p1-sale-phone,.p1-sale-stage){color:var(--p1-muted);font-size:12px}
+.p1-app .p1-sale-stage select{font-size:12px;min-height:36px}
+.p1-app .p1-sale-next{font-size:12px;background:#f5f8fa;border-color:#e4edf1;color:#365668;border-radius:8px}
+.p1-app .p1-sale-next.is-late{background:#fff2ef;color:#a13d34}
+.p1-app .p1-sale-next.is-missing{background:#fcf7ed;color:#79571e}
+.p1-app .p1-sale-next:hover{background:#ebf3f5}
+.p1-app .p1-sale-accept{margin:0 10px 8px;width:calc(100% - 20px);min-height:36px;border:1px solid #b9dcd2;border-radius:8px;background:var(--p1-accent-soft);color:var(--p1-accent-hover);display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;font-weight:650}
+.p1-app .p1-sale-accept:enabled:hover{background:#c9e8df;border-color:#89c6b7}
+.p1-app .p1-sales-column-empty{color:var(--p1-muted);font-size:12px;border:1px dashed #c3d3de;border-radius:8px;padding:14px;margin:4px 0}
+.p1-app .p1-sales-quick{border-radius:8px;color:var(--p1-accent-hover)}
+.p1-app .p1-sales-hint{color:var(--p1-muted);font-size:12px}
+.p1-app .p1-sales-board-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;color:var(--p1-muted);font-size:12px}
+.p1-app .p1-sales-board-controls>div{display:flex;gap:6px}
+.p1-app .p1-sales-board-controls .p1-icon{width:34px;height:34px}
+.p1-app .p1-conversation-layout{gap:20px;align-items:start}
+.p1-app .p1-client-conversation{position:sticky;top:0;height:min(72vh,760px);min-height:440px;background:#fff;border:1px solid var(--p1-line);border-radius:14px;box-shadow:var(--p1-shadow)}
+.p1-app .p1-client-conversation>header{padding:14px 16px;flex-shrink:0;gap:10px}
+.p1-app .p1-client-conversation h3{color:var(--p1-ink);font-size:16px;font-weight:700}
+.p1-app .p1-client-conversation header p{opacity:1;color:var(--p1-muted);font-size:12px}
+.p1-app .p1-client-channels{padding:12px 14px 3px;flex-shrink:0}
+.p1-app .p1-client-channels button{font-size:12px;font-weight:600;min-height:36px;border-radius:8px;color:#395264;gap:7px}
+.p1-app .p1-client-channels button:hover{background:#f0f5f7}
+.p1-app .p1-client-channels button.active{background:var(--p1-accent-soft);border-color:#a4d3c7;color:var(--p1-accent-hover)}
+.p1-app .p1-client-channels button span.connected{background:#238a68}
+.p1-app .p1-client-channel-status{color:var(--p1-muted);font-size:12px;opacity:1;flex-shrink:0}
+.p1-app .p1-client-messages{background:#f3f7f9;padding:14px;min-height:0;overscroll-behavior:contain}
+.p1-app .p1-client-message{background:#fff;border-color:#dce5eb;border-radius:12px 12px 12px 3px;padding:10px 12px;box-shadow:0 1px 3px #162c3910}
+.p1-app .p1-client-message.out{background:#e3f3ed;border-color:#c2dfd5;border-radius:12px 12px 3px 12px}
+.p1-app .p1-client-message.note{background:#fcf7e9;border-color:#eddec0}
+.p1-app .p1-client-message p{color:var(--p1-ink);font-size:14px;line-height:1.55}
+.p1-app .p1-client-message small{opacity:1;color:#536779;font-size:11px}
+.p1-app .p1-client-message small[data-status=failed]{color:#a13d34;font-weight:650}
+.p1-app .p1-client-message small[data-status=unknown]{color:#805b21}
+.p1-app .p1-client-composer{flex-shrink:0;padding:12px;background:#fff}
+.p1-app .p1-client-composer textarea{border-color:#d4dfe5;min-height:72px;background:#fafcfd;font-size:14px}
+.p1-app .p1-client-composer textarea:focus{background:white}
+.p1-app .p1-client-composer-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.p1-app .p1-client-composer-foot small{color:var(--p1-muted);font-size:11px}
+.p1-app .p1-client-empty{margin:auto;display:grid;justify-items:center;gap:8px;text-align:center;color:var(--p1-muted);font-size:13px;padding:14px}
+.p1-app .p1-client-empty svg{color:#88a6b0}
+@keyframes p1-v2-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@keyframes p1-v2-fade{from{opacity:0}to{opacity:1}}
+@keyframes p1-v2-dialog{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes p1-v2-spin{to{transform:rotate(360deg)}}
+.p1-app .p1-overlay{animation:p1-v2-fade 140ms ease-out backwards}
+.p1-app .p1-dialog,.p1-profile-dialog[open]{animation:p1-v2-dialog 220ms var(--p1-ease) backwards}
+.p1-app :is(.p1-success,.p1-error,.p1-client-message){animation:p1-v2-enter 180ms var(--p1-ease) backwards}
+.p1-app :is(.p1-heading,.p1-panel,.p1-order-grid,.p1-metrics){animation:p1-v2-enter 200ms var(--p1-ease) backwards}
+.p1-app .p1-menu-backdrop{animation:p1-v2-fade 140ms ease-out backwards}
+.p1-app .p1-sales-stack>.p1-sale-card{animation:p1-v2-enter 220ms var(--p1-ease) backwards}
+.p1-app .p1-client-conversation [data-refreshing=true] svg{animation:p1-v2-spin .85s linear infinite}
+@media (hover:hover) and (pointer:fine){
+ .p1-app :is(.p1-order-card,.p1-sale-card,.p1-inquiry-card,.p1-more-card,.p1-metric):hover{border-color:#a6c8c0;box-shadow:var(--p1-shadow-hover);transform:translateY(-2px)}
+ .p1-app .p1-sale-card.is-dragging:hover{transform:scale(.97)}
+}
+@media(max-width:900px){.p1-app .p1-conversation-layout{grid-template-columns:minmax(0,1fr)}.p1-app .p1-client-conversation{position:static;height:65dvh;min-height:410px}}
+@media(max-width:700px){
+ .p1-app .p1-sales-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .p1-app .p1-sales-stat{padding:10px}
+ .p1-app .p1-sales-board{min-height:330px;scroll-snap-type:x mandatory}
+ .p1-app .p1-sales-column{flex-basis:min(82vw,286px);min-width:min(82vw,286px);max-width:min(82vw,286px)}
+ .p1-app .p1-dialog,.p1-profile-dialog{border-radius:12px}
+ .p1-app :is(input,textarea,select){font-size:16px}
+ .p1-app .p1-client-channels button{min-height:42px}
+}
+@media(prefers-reduced-motion:reduce){
+ .p1-app *,.p1-app *::before,.p1-app *::after,.p1-profile-dialog,.p1-profile-dialog *,.p1-profile-dialog::backdrop{
+  animation-duration:.01ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important;
+ }
+ .p1-app :is(.p1-order-card,.p1-sale-card,.p1-inquiry-card,.p1-more-card,.p1-metric,.p1-primary,.p1-secondary):hover{transform:none}
+}
