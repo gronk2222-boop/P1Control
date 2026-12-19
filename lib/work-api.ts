@@ -68,6 +68,7 @@ import {executeMarketplace,marketplaceOverview} from './marketplace.ts';
 import {verifyTelegramPublicData,TelegramIdentityError} from './telegram.ts';
 import {customerContact,executeWorkflow,workflowProjection,firstTask} from './workflow.ts';
 import {executeInquiry,inquiryProjection} from './inquiries.ts';
+import {clientConversation} from './client-conversation.ts';
 import {objectCosts,sourceKeys,saveSheet,type Sources,type Sheet} from './object-costs.ts';
 import {cashCalendar,saveCash,type CashState} from "./cash-calendar.ts";
 import {directorFigures,directorActions} from "./director-center.ts";
@@ -724,6 +725,10 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
   if(req.method==='GET'&&route!=='overview'&&!privateRegisters){
    state.directory=state.directory?.filter(contact=>contact.kind==='driver');
    if(!['installation-work','object-coordination','dispatch-board','calendar'].includes(route)&&path[0]!=='installer-file')state.installerProfiles=[];
+  }
+  if(path[0]==='client-conversation'&&path.length===3){
+   if(!internal||viewing||partnerPreview)throw new Denied();
+   return reply(await clientConversation(req,path[1],path[2],{db,state,actor,staff:activeActors,token:await customerToken(db,config),staffBotId:config.botId,bridgeKey:config.salesBridgeKey,mail:config.corporateMail,party:state.companyParty??presidentParty,companyRevision:state.companyRevision??0,readOnly:openCabinetSession}));
   }
   if(['telegram-chats','telegram-chat','telegram-chat-connect','telegram-chat-assign','telegram-chat-claim','telegram-chat-status','telegram-chat-send'].includes(route)){
    let token=await customerToken(db,config);
