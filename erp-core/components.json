@@ -1,0 +1,64 @@
+{
+  "core": {
+    "repository": "https://github.com/apache/ofbiz-framework.git",
+    "role": "transactional ERP",
+    "status": "selected"
+  },
+  "components": [
+    {
+      "name": "PostgreSQL",
+      "role": "database",
+      "status": "pending integration"
+    },
+    {
+      "name": "frePPLe",
+      "role": "planning",
+      "status": "pending integration"
+    },
+    {
+      "name": "Apache Superset",
+      "role": "analytics",
+      "status": "pending integration"
+    },
+    {
+      "name": "Keycloak",
+      "role": "identity",
+      "status": "pending integration"
+    },
+    {
+      "name": "Flowable",
+      "role": "workflow",
+      "status": "pending integration"
+    },
+    {
+      "name": "Apache Camel",
+      "role": "integration",
+      "status": "pending integration"
+    },
+    {
+      "name": "Apache Kafka",
+      "role": "events",
+      "status": "pending integration"
+    },
+    {
+      "name": "OpenSearch",
+      "role": "search",
+      "status": "pending integration"
+    },
+    {
+      "name": "LangGraph",
+      "role": "agents",
+      "status": "pending integration"
+    },
+    {
+      "name": "Grafana",
+      "role": "monitoring",
+      "status": "pending integration"
+    },
+    {
+      "name": "Google OR-Tools",
+      "role": "optimization",
+      "status": "pending integration"
+    }
+  ]
+}
