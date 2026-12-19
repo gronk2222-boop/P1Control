@@ -198,7 +198,7 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
   if(openCabinets&&!/^\d{1,16}$/.test(config.ownerId))config={...config,ownerId:'10001'};
   if(config.notifications)config={...config,notifications:{...config.notifications,ownerId:config.ownerId}};
   let route=path.join('/');
-  if(config.crmStore&&req.method==='POST'&&['inbox-clock','telegram-sales-import','telegram-chat-webhook','instagram-inbox','telegram-file-restore'].includes(route))
+  if(config.crmStore&&req.method==='POST'&&['inbox-clock','telegram-sales-import','telegram-chat-webhook','instagram-inbox','telegram-file-restore','sales-mail-sync','sales-mail-owner-check'].includes(route))
    throw new Denied(409,'Используйте входящий API CRM');
   if(localPassword&&['auth','browser-auth','open-session','sms-auth-start','sms-auth-finish','call-auth-start','call-auth-finish','browser-code'].includes(route))throw new Denied(403,'В тестовой сборке доступен только вход по логину и паролю');
   if(req.method==='GET'&&route==='app-build')return reply({build});
@@ -936,6 +936,11 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
    return reply(await catalogLetters(db,actor.id,b.email));
   }
   if(req.method==='POST'&&route==='sales-mail-poll'){
+   if(crm){
+    if(!internal||viewing||partnerPreview||!['director','manager'].includes(actor.role))throw new Denied();
+    exact(await parseBody(req),[]);
+    return reply({checked:false,version:row.version,delay:2000});
+   }
    if(!internal||viewing||partnerPreview||(!isOwner&&member.role!=='manager')||!config.corporateMail||!config.installerFiles)throw new Denied();
    exact(await parseBody(req),[]);
    const now=Date.now();
@@ -1275,7 +1280,8 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
    }
    if(updates)return reply({actor:{id:actor.id,role:actor.role},inquiries:inquiryProjection(state,actor),salesVersion});
    const result={...dashboard(state,actor,activeActors),pendingWorkshopReceipts:pendingWorkshopReceipts(),
-    ...(startup?{syncSales:!crm&&!!config.salesBridgeKey,salesVersion}:{})};
+    ...(startup?{syncSales:!crm&&!!config.salesBridgeKey,salesVersion}:{}),
+    ...(sales&&crm?{crmLive:true,salesVersion}:{})};
    if(!partnerPreview&&['director','accountant','manager','production'].includes(actor.role)){
     const files=await packFiles(result.orders.map(item=>String(item.id)));
     for(const item of result.orders){const order=getOrder(state,actor,String(item.id));item.missingPack=(await packStatus(order,files)).missing.filter(label=>label!=='Акт выполненных работ');}

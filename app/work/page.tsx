@@ -90,7 +90,7 @@ function ReleaseForm({order,disabled,submit}:{order:Row;disabled:boolean;submit:
 }
 type Task=WorkTask&{assigneeName:string};
 type Event={id:string;orderId:string|null;action:string;result:string;at:string;actorName?:string};
-type Data={syncSales?:boolean;salesVersion?:number;taskObjects?:Pick<Row,"id"|"title"|"revision">[];pendingWorkshopReceipts?:number;inquiries:InquiryRow[];actor:Staff;orders:Row[];summary:Record<string,number>;staff:Staff[];audit:Event[];timeline:Event[];tasks:Task[];payments:{id:string;orderId:string;amount:number;at:string}[]};
+type Data={syncSales?:boolean;crmLive?:boolean;salesVersion?:number;taskObjects?:Pick<Row,"id"|"title"|"revision">[];pendingWorkshopReceipts?:number;inquiries:InquiryRow[];actor:Staff;orders:Row[];summary:Record<string,number>;staff:Staff[];audit:Event[];timeline:Event[];tasks:Task[];payments:{id:string;orderId:string;amount:number;at:string}[]};
 type Tab='Табель сотрудников'|'SEO / AI-продвижение'|'Кабинет Феникса'|'Файлы CRM'|'Системный контроль'|'Telegram-чаты'|'Производители алюминиевого профиля'|'Рынок'|'Покупатели'|'Реквизиты'|'Почта'|'Мои заметки'|'Презентации'|'Приложение и вход'|'Партнёры по России'|'Переработчики'|'Маркетинг'|'Юридический отдел'|'Договоры'|'Задачи команды'|'Секретарь'|'Калькулятор'|'Календарь'|'Счета и реквизиты'|'Логистика'|'Водители'|'Счета бригад'|'Замеры'|'Поставщики'|'Материалы'|'Регламент'|'Хранение данных'|'Оборудование'|'Покраска и логистика'|'Справочники'|'Склад'|'Сотрудники'|'Цех'|'Монтаж объектов'|'Инженеры'|'Бухгалтерия'|'Монтажники'|'Обращения'|'Сегодня'|'Сделки'|'Задачи'|'Ещё'|'Клиенты'|'Команда'|'История'|'Биржа СПК';
 const labels:Record<string,string>={logistician:'Логист',marketing:'Маркетинг',lawyer:'Юрист',deputy:'Заместитель директора',director:'Руководитель',manager:'Менеджер',engineer:'Инженер',production:'Производство',installer:'Монтажник',accountant:'Бухгалтер',customer:'Заказчик биржи',partner:'Исполнитель биржи',pending:'Ожидает подключения'};
 const entrySections:Partial<Record<Tab,{preload:()=>void}>>={
@@ -298,7 +298,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  const fetchSalesUpdates=useEffectEvent(request);
  useEffect(()=>{
   if(!data?.actor.id||me?.member.status!=='active'||viewRole||partner||data.actor.id!==me.member.id)return;
-  const pollMail=me.isOwner||me.member.role==='manager';
+  const pollMail=me.isOwner||me.member.role==='manager'||data.crmLive===true;
   let stopped=false,running=false,timer:number|undefined,last=currentData.current?.salesVersion;
   async function update(){
    const before=currentData.current;
@@ -326,7 +326,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
   const active=()=>{if(!document.hidden)void tick()};
   if(pollMail){document.addEventListener('visibilitychange',active);void tick()}
   return ()=>{stopped=true;window.clearTimeout(timer);document.removeEventListener('visibilitychange',active)};
- },[data?.actor.id,me?.member.id,me?.member.status,me?.member.role,me?.isOwner,viewRole,partner]);
+ },[data?.actor.id,data?.crmLive,me?.member.id,me?.member.status,me?.member.role,me?.isOwner,viewRole,partner]);
  async function switchView(next:ViewRole,member=''){
   if(!me?.isOwner||busy)return;
   const nextTab=next?roleHome(workAccessRole(next)):'Сегодня';

@@ -78,8 +78,9 @@ The check uses PostgreSQL, the ordinary P1Control password login, and the
 existing sales board and chat in Chromium. It tests Telegram and Avito with
 synthetic HTTP events, and mail through a loopback SMTP listener forwarding an
 RFC 822 message. It verifies repeated delivery, denied actions, concurrent
-updates from a director and a manager, and a read after restarting both
-application processes.
+updates from a director and a manager, a new lead appearing in an open sales
+board, and a read after restarting both application processes. It also checks
+that an incoming lead converts into one order and keeps the original chat.
 
 ### Import and storage
 

@@ -35,8 +35,8 @@ def signed_in(role):
         yield client
 
 
-def verify_chat(client, card, snippets):
-    result = require(client.get(crm + "/api/work/client-conversation/inquiry/" + card))
+def verify_chat(client, card, snippets, kind="inquiry"):
+    result = require(client.get(crm + "/api/work/client-conversation/" + kind + "/" + card))
     for text in snippets:
         assert sum(item["text"] == text for item in result["messages"]) == 1, result
     return result
@@ -89,18 +89,25 @@ def browser_check(inbound):
         page.get_by_role("button", name="Войти", exact=True).click()
         board = page.get_by_role("region", name="Этапы воронки продаж")
         board.wait_for(timeout=20000)
+        live_update = {"update_id": 2, "message": {
+            "chat": {"id": 881002, "type": "private", "first_name": "Pilot Telegram live"},
+            "from": {"is_bot": False}, "message_id": 12, "text": "Pilot card while the board is open",
+        }}
+        live = require(httpx.post(api + "/crm/ingress/telegram", json=live_update, headers=telegram_headers))
+        board.get_by_role("button", name="Чат с клиентом · Pilot Telegram live", exact=True).wait_for(timeout=15000)
         board.get_by_role("button", name="Чат с клиентом · Pilot Telegram buyer", exact=True).click()
         page.get_by_role("log", name="История переписки").get_by_text(inbound, exact=True).wait_for(timeout=15000)
         if screenshot := os.environ.get("P1_CRM_SCREENSHOT"):
             page.screenshot(path=screenshot)
         browser.close()
+        return live["id"]
 
 
 if "--restarted" in sys.argv:
     data = json.load(open(evidence_file))
     with signed_in("director") as director:
-        verify_chat(director, data["telegram_card"], data["messages"])
-    print(json.dumps({"after_restart": data["telegram_card"], "messages": len(data["messages"])}))
+        verify_chat(director, data["converted_order"], data["messages"], "order")
+    print(json.dumps({"after_restart": data["converted_order"], "messages": len(data["messages"])}))
     sys.exit()
 
 inbound = "Pilot Telegram window inquiry"
@@ -158,12 +165,19 @@ with signed_in("director") as director, signed_in("manager") as manager, signed_
         assert updated["revision"] == edit["revision"] + 1 and edit["note"] in updated["history"][-1]["text"]
     require(director.post(crm + "/api/work/inquiry-update", json=changed[0]), 409)
 
-browser_check(inbound)
+live_card = browser_check(inbound)
+with signed_in("director") as director:
+    request = {"id": card, "revision": 1, "title": "Pilot converted window", "address": "Synthetic address",
+               "system": "Pilot profile", "quantity": 1, "area": 1, "due": "2030-01-02"}
+    order = require(director.post(crm + "/api/work/inquiry-convert", json=request))
+    assert require(director.post(crm + "/api/work/inquiry-convert", json=request)) == order
+    verify_chat(director, order["id"], [inbound, *notes], "order")
 with psycopg.connect(os.environ["P1_DATABASE_URL"]) as db:
-    assert db.execute("SELECT COUNT(*) FROM crm_delivery").fetchone()[0] == 3
-    assert db.execute("SELECT COUNT(*) FROM crm_message WHERE deal_id=%s", (card,)).fetchone()[0] == 3
+    assert db.execute("SELECT COUNT(*) FROM crm_delivery").fetchone()[0] == 4
+    assert db.execute("SELECT linked_order_id FROM crm_deal WHERE id=%s", (card,)).fetchone()[0] == order["id"]
+    assert db.execute("SELECT COUNT(*) FROM crm_message WHERE deal_id=%s", (card,)).fetchone()[0] == 4
 data = {"telegram_card": card, "telegram_message": first["message_id"], "avito_card": avito["id"],
-        "mail_card": mail, "messages": [inbound, *notes], "browser": "existing sales board and chat"}
+        "mail_card": mail, "live_card": live_card, "converted_order": order["id"], "messages": [inbound, *notes], "browser": "existing sales board and chat"}
 with open(evidence_file, "w") as file:
     json.dump(data, file)
 print(json.dumps(data))
