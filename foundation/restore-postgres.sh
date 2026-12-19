@@ -4,8 +4,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 record="${1:?Pass the UUID from the HTTP acceptance check}"
 python3 -c 'from uuid import UUID; import sys; assert str(UUID(sys.argv[1])) == sys.argv[1]' "$record"
 source_project="${P1_PILOT_PROJECT:-p1-pilot}"
-project="$source_project-pg-restore"
 work="$(mktemp -d)"
+project="$source_project-pg-restore-$(openssl rand -hex 4)"
 restore() {
   P1_PILOT_PROJECT="$project" P1_PILOT_ENV="$work/.env" P1_POSTGRES_PORT="${P1_RESTORE_PG_PORT:-15433}" bash pilot.sh "$@"
 }

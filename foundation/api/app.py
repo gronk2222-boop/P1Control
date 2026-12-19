@@ -103,16 +103,19 @@ def create_erp_item(record: RecordInput, actor: Actor,
                     key: Annotated[UUID, Header(alias="Idempotency-Key")]):
     require_role(actor, {"director"}, "erp.item.create", key)
     item_code = "P1-PILOT-" + key.hex
+    # Reserve the key before contacting ERPNext. The reservation survives a
+    # timeout, so a replay cannot change the actor or payload after a remote write.
     with connect() as db:
-        # A transaction-scoped lock serializes retries from different API workers.
-        db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 1))", (str(key),))
-        prior = db.execute("SELECT * FROM erp_item_request WHERE id = %s", (key,)).fetchone()
-        if prior:
-            if prior["actor"] != actor["id"] or prior["label"] != record.label:
-                raise HTTPException(409, "Idempotency key already used")
-            return {"item_code": prior["item_code"]}
-        ERPNext().create_pilot_item(item_code, record.label)
-        db.execute("INSERT INTO erp_item_request VALUES (%s, %s, %s, %s)",
-                   (key, actor["id"], record.label, item_code))
-        audit(db, actor, "erp.item.create", item_code)
+        db.execute(
+            "INSERT INTO erp_item_request (id, actor, label, item_code) VALUES (%s, %s, %s, %s) "
+            "ON CONFLICT (id) DO NOTHING", (key, actor["id"], record.label, item_code),
+        )
+    with connect() as db:
+        prior = db.execute("SELECT * FROM erp_item_request WHERE id = %s FOR UPDATE", (key,)).fetchone()
+        if prior["actor"] != actor["id"] or prior["label"] != record.label:
+            raise HTTPException(409, "Idempotency key already used")
+        if not prior["completed"]:
+            ERPNext().create_pilot_item(item_code, record.label)
+            db.execute("UPDATE erp_item_request SET completed = true WHERE id = %s", (key,))
+            audit(db, actor, "erp.item.create", item_code)
     return {"item_code": item_code}

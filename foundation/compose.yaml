@@ -1,11 +1,11 @@
 x-erp: &erp
-  image: frappe/erpnext:v15.129.3
+  image: frappe/erpnext:v15.129.3@sha256:35080e7e43a4b2a10d9099f92c9a646e2061c736d27c300cb6b79518791c5d7c
   volumes:
     - sites:/home/frappe/frappe-bench/sites
 
 services:
   mariadb:
-    image: mariadb:10.11
+    image: mariadb:10.11@sha256:c337adf7a93246ddfda55015e45c8c7a0c7cb04674e4fcde7f8c471dd4f1cf71
     environment:
       MARIADB_ROOT_PASSWORD: ${ERP_DB_ROOT_PASSWORD:?Run foundation/pilot.sh init}
     command: [--character-set-server=utf8mb4, --collation-server=utf8mb4_unicode_ci]
@@ -17,9 +17,9 @@ services:
       timeout: 5s
       retries: 30
   redis-cache:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
   redis-queue:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     volumes:
       - queue:/data
   site:
@@ -57,7 +57,7 @@ services:
     ports:
       - "127.0.0.1:${ERP_PORT:-18090}:8000"
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     environment:
       POSTGRES_USER: p1
       POSTGRES_DB: p1

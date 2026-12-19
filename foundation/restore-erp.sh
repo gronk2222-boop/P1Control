@@ -4,8 +4,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 order="${1:?Pass the sales order ID from scenarios.py}"
 [[ "$order" =~ ^[A-Za-z0-9-]+$ ]]
 source_project="${P1_PILOT_PROJECT:-p1-pilot}"
-project="$source_project-erp-restore"
 work="$(mktemp -d)"
+project="$source_project-erp-restore-$(openssl rand -hex 4)"
 restore() {
   P1_PILOT_PROJECT="$project" P1_PILOT_ENV="$work/.env" ERP_PORT="${P1_RESTORE_ERP_PORT:-18092}" bash pilot.sh "$@"
 }
