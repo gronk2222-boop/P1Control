@@ -235,7 +235,9 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
   setEditor(null);setForm(inputFields);setInquiryModal(false);setInquirySignal(0);setInquiryOpen(null);
   setMenuOpen(false);setAccountOpen(false);setRequestedRole('');
   if(me?.member.status!=='active')return;
-  const next=firstSection(me.member.role,new URLSearchParams(window.location.search).get('section'),me.isOwner,!!partner);
+  const requested=new URLSearchParams(window.location.search).get('section');
+  const localDirector=me.isOwner&&!partner&&['localhost','127.0.0.1','[::1]'].includes(window.location.hostname);
+  const next=firstSection(me.member.role,requested||(localDirector?'sales':null),me.isOwner,!!partner);
   prepareSection(next);
   setTab(next);setPipeline('sales');setSelected(null);setPerson('Все');setStageFilter('Все этапы');
  }
@@ -532,7 +534,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
    {id:'Календарь',label:'Календарь',icon:CalendarDays,show:true},
    {id:'Сегодня',label:'Сегодня',icon:LayoutDashboard,show:true},
    {id:'Задачи',label:'Задачи',icon:CheckCheck,show:hasObjectWorkspace,count:data?.summary.overdue},
-   {id:objectsTab,label:commercial?'Продажи и объекты':role==='engineer'?'Объект':'Мои объекты',icon:LayoutGrid,show:hasObjectWorkspace},
+   {id:objectsTab,label:commercial?'Продажи · канбан':role==='engineer'?'Объект':'Мои объекты',icon:LayoutGrid,show:hasObjectWorkspace},
    {id:'Обращения',label:'Обращения',icon:Phone,show:commercial},
    {id:'Клиенты',label:'Клиенты',icon:Users,show:clientAccess},
   ]},
@@ -631,7 +633,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  {me?.member.status==='active'&&<nav className="p1-location-bar" aria-label="Навигация по CRM">
   <button className="p1-secondary" disabled={busy} onClick={navigationHistory.back}><ArrowLeft size={17}/>Назад</button>
   <button className="p1-secondary p1-nav-accent" aria-current={tab===homeTab?'page':undefined} disabled={busy} onClick={()=>go(homeTab)}><Home size={17}/>Главная</button>
-  <button className="p1-secondary p1-nav-accent" aria-current={tab==='Ещё'?'page':undefined} disabled={busy} onClick={()=>go('Ещё')}><LayoutGrid size={17}/>Все разделы</button>{!viewRole&&<button className="p1-secondary p1-shortcut-login" disabled={busy} onClick={()=>go('Приложение и вход')}><Monitor size={17}/>Вход в ярлык</button>}{!external&&<button className="p1-secondary p1-market-shortcut p1-nav-accent" aria-current={tab==='Рынок'?'page':undefined} disabled={busy} onClick={()=>go('Рынок')}><LayoutGrid size={17}/>Рынок</button>}
+  {commercial&&<button className="p1-secondary p1-nav-accent" aria-current={salesScreen?'page':undefined} disabled={busy} onClick={()=>{setPipeline('sales');go('Сделки')}}><LayoutGrid size={17}/>Продажи</button>}<button className="p1-secondary p1-nav-accent" aria-current={tab==='Ещё'?'page':undefined} disabled={busy} onClick={()=>go('Ещё')}><LayoutGrid size={17}/>Все разделы</button>{!viewRole&&<button className="p1-secondary p1-shortcut-login" disabled={busy} onClick={()=>go('Приложение и вход')}><Monitor size={17}/>Вход в ярлык</button>}{!external&&<button className="p1-secondary p1-market-shortcut p1-nav-accent" aria-current={tab==='Рынок'?'page':undefined} disabled={busy} onClick={()=>go('Рынок')}><LayoutGrid size={17}/>Рынок</button>}
  </nav>}
  {me?.isOwner&&me.member.status==='active'&&(tab==='Сегодня'||tab==='Команда'||!!viewRole)&&<WorkRoleView role={viewRole} member={viewMember} members={team} busy={busy} onChange={switchView}/>}
 
