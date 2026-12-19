@@ -69,6 +69,7 @@ import {verifyTelegramPublicData,TelegramIdentityError} from './telegram.ts';
 import {customerContact,executeWorkflow,workflowProjection,firstTask} from './workflow.ts';
 import {executeInquiry,inquiryProjection} from './inquiries.ts';
 import {clientConversation} from './client-conversation.ts';
+import {crmStore,type CrmStore} from './crm-store.ts';
 import {objectCosts,sourceKeys,saveSheet,type Sources,type Sheet} from './object-costs.ts';
 import {cashCalendar,saveCash,type CashState} from "./cash-calendar.ts";
 import {directorFigures,directorActions} from "./director-center.ts";
@@ -77,7 +78,7 @@ import {mergeAttendanceImport,saveAttendance,timesheetOverview,type TimesheetSta
 import {assignableWorkRoles,canRequestWorkRole,isRequestableWorkRole,workAccessRole,staffRoleRequesters} from './work-roles.ts';
 type Member={telegram_id:string;name:string;username:string;role:string;status:string;joined_at:number;requested_role?:string|null};
 type Identity={telegramId:string;name:string;username:string;authDate:number;replayKey:string};
-export type WorkConfig={attendanceImport?:string;workshopRoster?:string;salesBridgeKey?:string;telegramChatToken?:string;sms?:SmsRuntime;corporateMail?:CorporateMailRuntime;botId:string;ownerId:string;knowledge?:KnowledgeRuntime;accountingFiles?:InstallerFileRuntime;installerFiles?:InstallerFileRuntime;notifications?:NotificationRuntime;preview?:boolean;testAdminPassword?:string;/** Local-dev only: enable /work role switcher without Telegram login. Set via P1_OPEN_CABINETS=1. */openCabinets?:boolean;teamReview?:boolean;verify?:(raw:string,botId:string,maxAgeSeconds?:number)=>Promise<Identity>};
+export type WorkConfig={crmStore?:CrmStore;attendanceImport?:string;workshopRoster?:string;salesBridgeKey?:string;telegramChatToken?:string;sms?:SmsRuntime;corporateMail?:CorporateMailRuntime;botId:string;ownerId:string;knowledge?:KnowledgeRuntime;accountingFiles?:InstallerFileRuntime;installerFiles?:InstallerFileRuntime;notifications?:NotificationRuntime;preview?:boolean;testAdminPassword?:string;/** Local-dev only: enable /work role switcher without Telegram login. Set via P1_OPEN_CABINETS=1. */openCabinets?:boolean;teamReview?:boolean;verify?:(raw:string,botId:string,maxAgeSeconds?:number)=>Promise<Identity>};
 type WorkState=TimesheetState & PartnerState & DocumentState & DepartmentState & SecretaryState & CalendarState & BillingState & OperationsState & EngineeringState & WorkshopState & {costSheets?:Sheet[];cash?:CashState;orderRequests?:{key:string;actor:string;digest:string;orderId:string}[];payments?:{id:string;orderId:string;amount:number;at:string;actorId:string}[]};
 const staffRoles:readonly Role[]=assignableWorkRoles;
 /** Open /work cabinets without Telegram or password login — role is chosen in the UI.
@@ -197,6 +198,8 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
   if(openCabinets&&!/^\d{1,16}$/.test(config.ownerId))config={...config,ownerId:'10001'};
   if(config.notifications)config={...config,notifications:{...config.notifications,ownerId:config.ownerId}};
   let route=path.join('/');
+  if(config.crmStore&&req.method==='POST'&&['inbox-clock','telegram-sales-import','telegram-chat-webhook','instagram-inbox','telegram-file-restore'].includes(route))
+   throw new Denied(409,'Используйте входящий API CRM');
   if(localPassword&&['auth','browser-auth','open-session','sms-auth-start','sms-auth-finish','call-auth-start','call-auth-finish','browser-code'].includes(route))throw new Denied(403,'В тестовой сборке доступен только вход по логину и паролю');
   if(req.method==='GET'&&route==='app-build')return reply({build});
   let recordKey='p1';
@@ -646,7 +649,11 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
   if(route==='notifications-test'&&req.method==='POST'){if(!isOwner)throw new Denied();const b=await parseBody(req);exact(b,['id']);const status=await notificationStatus(db,config.notifications);if(!status.enabled)throw new Denied(409,'Сначала подключите и включите уведомления');const key=await queueNotificationTest(db,member.telegram_id,text(b.id,36,true));const result=await runNotifications(db,config.notifications,{onlyId:key});return reply({...result,...await notificationStatus(db,config.notifications)});}
   const rows=partnerPreview?{results:[{...member,name:'Руководитель · '+partnerName}]}:await db.prepare("SELECT * FROM work_members WHERE status='active'").all<Member>();
   const activeActors:Actor[]=rows.results.filter(m=>Object.hasOwn(roles,m.role)).map(m=>({id:actorId(m.telegram_id),name:m.name,role:workAccessRole(m.role as Role),active:true,executionOnly:m.role==='engineer'}));
-  const readRecord=()=>db.prepare('SELECT payload,version FROM work_records WHERE id=?').bind(recordKey).first<{payload:string;version:number}>();
+  const crm=recordKey==='p1'?config.crmStore:undefined;
+  const readRecord=async()=>{
+   if(crm){const row=await crmStore<{payload:WorkState;version:number}>(crm,'/snapshot');return {payload:JSON.stringify(row.payload),version:row.version};}
+   return db.prepare('SELECT payload,version FROM work_records WHERE id=?').bind(recordKey).first<{payload:string;version:number}>();
+  };
   let initialRecord=await readRecord();
   if(!initialRecord){
    const empty:WorkState={orders:[],actors:[],grants:[],audit:[],notices:[],payments:[]};
@@ -734,7 +741,7 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
   }
   if(path[0]==='client-conversation'&&path.length===3){
    if(!internal||viewing||partnerPreview)throw new Denied();
-   return reply(await clientConversation(req,path[1],path[2],{db,state,actor,staff:activeActors,token:await customerToken(db,config),staffBotId:config.botId,bridgeKey:config.salesBridgeKey,mail:config.corporateMail,party:state.companyParty??presidentParty,companyRevision:state.companyRevision??0,readOnly:openCabinetSession}));
+   return reply(await clientConversation(req,path[1],path[2],{db,state,actor,staff:activeActors,token:await customerToken(db,config),staffBotId:config.botId,bridgeKey:config.salesBridgeKey,mail:config.corporateMail,party:state.companyParty??presidentParty,companyRevision:state.companyRevision??0,readOnly:openCabinetSession,crm}));
   }
   if(['telegram-chats','telegram-chat','telegram-chat-connect','telegram-chat-assign','telegram-chat-claim','telegram-chat-status','telegram-chat-send'].includes(route)){
    let token=await customerToken(db,config);
@@ -751,6 +758,7 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
    return reply(await telegramChat(req,route,db,actor,activeActors,isOwner,token,config.botId,config.salesBridgeKey,viewing));
   }
   const persist=async(onlyNotificationId?:string,note?:{index:number;original:string})=>{
+   if(crm){await crmStore(crm,'/snapshot','PUT',{version:row.version,payload:{...state,actors:[]}});return;}
    let result=await db.prepare('UPDATE work_records SET payload=?,version=version+1 WHERE id=? AND version=?').bind(JSON.stringify({...state,actors:[]}),recordKey,row.version).run();
    // Only notes have this two-field write set. Never replay the whole stale snapshot.
    if(note&&result.meta.changes===0){
@@ -1255,7 +1263,7 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
    const startup=sales&&flags.get('startup')==='1',updates=flags.get('updates')==='1';
    if(updates&&(!sales||startup))throw new Denied(403);
    let salesVersion:number|undefined=row.version;
-   if(!startup&&config.salesBridgeKey&&['director','manager'].includes(actor.role)){
+   if(!crm&&!startup&&config.salesBridgeKey&&['director','manager'].includes(actor.role)){
     try{
      const leads=await telegramSalesLeads(config.salesBridgeKey);
      if(mergeTelegramSales(state,leads,activeActors.filter(a=>a.role==='manager').map(a=>a.id))){
@@ -1267,7 +1275,7 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
    }
    if(updates)return reply({actor:{id:actor.id,role:actor.role},inquiries:inquiryProjection(state,actor),salesVersion});
    const result={...dashboard(state,actor,activeActors),pendingWorkshopReceipts:pendingWorkshopReceipts(),
-    ...(startup?{syncSales:!!config.salesBridgeKey,salesVersion}:{})};
+    ...(startup?{syncSales:!crm&&!!config.salesBridgeKey,salesVersion}:{})};
    if(!partnerPreview&&['director','accountant','manager','production'].includes(actor.role)){
     const files=await packFiles(result.orders.map(item=>String(item.id)));
     for(const item of result.orders){const order=getOrder(state,actor,String(item.id));item.missingPack=(await packStatus(order,files)).missing.filter(label=>label!=='Акт выполненных работ');}
@@ -1357,7 +1365,20 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
   if(['installer-contact-save','installer-save','visit-confirm','visit-result','invoice-save','invoice-status'].includes(route)){
    const result=executeInstaller(state,actor,route,b);await persist();return reply(result);
   }
-  if(route.startsWith('inquiry-')){const result=executeInquiry(state,actor,route,b);await persist();return reply(result);}
+  if(route.startsWith('inquiry-')){
+   if(!crm){const result=executeInquiry(state,actor,route,b);await persist();return reply(result);}
+   // Inquiry commands change only the snapshot. Replay against the latest state
+   // when another card won the commit; executeInquiry still checks this card's revision.
+   for(let attempt=0;attempt<3;attempt++){
+    const current=await crmStore<{payload:WorkState;version:number}>(crm,'/snapshot');
+    const next=current.payload;next.actors=activeActors;next.working=true;
+    const result=executeInquiry(next,actor,route,b);
+    try{
+     await crmStore(crm,'/snapshot','PUT',{version:current.version,payload:{...next,actors:[]}});
+     return reply(result);
+    }catch(error){if(!(error instanceof Denied)||error.status!==409||attempt===2)throw error;}
+   }
+  }
   if(route.startsWith('market-')){const existing=new Set(state.orders.map(o=>o.id));const result=executeMarketplace(state,actor,route,b);for(const o of state.orders)if(!existing.has(o.id))firstTask(state,actor,o);await persist();return reply(result);}
   if((route==='workflow'&&b.pipeline==='execution'&&b.stage==='Завершено')||(route==='status'&&b.stage==='Завершён')){
    const order=getOrder(state,actor,String(b.orderId));const pack=await packStatus(order);if(pack.missing.length)throw new Denied(409,'Не закрыт комплект: '+pack.missing.join(', '));if(!order.shipment)throw new Denied(409,'Сначала оформите отпуск из цеха');

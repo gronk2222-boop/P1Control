@@ -3,6 +3,8 @@ declare namespace Cloudflare {
     P1_ATTENDANCE_IMPORT?: string;
     P1_WORKSHOP_ROSTER?: string;
     P1_SALES_BRIDGE_KEY?: string;
+    P1_CRM_STORE_URL?: string;
+    P1_CRM_STORE_TOKEN?: string;
     DB?: D1Database;
     BUCKET?: R2Bucket;
     P1_ACCOUNTING_DOCUMENT_KEY?: string;

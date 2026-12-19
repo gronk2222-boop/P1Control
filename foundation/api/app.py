@@ -9,9 +9,11 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from database import connect
+from crm_api import router as crm_router
 from erpnext import ERPNext
 
 app = FastAPI(title="P1 Foundation")
+app.include_router(crm_router)
 WRITERS = {"director", "manager"}
 SESSION_COOKIES = {"__Host-p1_app", "__Host-p1_work", "p1_app_local", "p1_work_local"}
 

@@ -1,7 +1,7 @@
 name: P1 foundation
 on:
   push:
-    branches: [erp/foundation]
+    branches: [erp/foundation, erp/crm-channels]
   workflow_dispatch:
 permissions:
   contents: read
@@ -61,4 +61,32 @@ jobs:
           bash foundation/pilot.sh logs --tail=80 site backend postgres || true
           for log in .wrangler/p1-pilot-*/{crm,api}.log; do
             if [ -f "$log" ]; then tail -40 "$log"; fi
+          done
+  crm-channels:
+    if: github.ref_name == 'erp/crm-channels'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: bash scripts/install-pnpm.sh
+      - run: corepack pnpm build
+      - run: python -m pip install -r foundation/api/requirements.txt -r foundation/requirements-crm-test.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: bash foundation/pilot.sh init up -d --wait postgres
+      - name: Verify the CRM migration, channels, browser and restart
+        env:
+          P1_PYTHON: python
+          P1_CHECK_CRM: '1'
+        run: bash foundation/check-local.sh
+      - name: Diagnose failed CRM pilot
+        if: failure()
+        run: |
+          for log in .wrangler/p1-pilot-*/{crm,api}.log; do
+            if [ -f "$log" ]; then tail -45 "$log"; fi
           done

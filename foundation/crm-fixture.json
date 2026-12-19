@@ -1,0 +1,28 @@
+{
+  "version": 4,
+  "payload": {
+    "actors": [], "grants": [], "audit": [], "notices": [], "payments": [],
+    "orders": [{
+      "id": "P1-SYNTHETIC", "title": "Synthetic migrated order", "client": "Synthetic legacy client",
+      "managerId": "tg-90003", "engineerId": "", "productionId": "", "installerId": "",
+      "revision": 1, "stage": "Новая заявка", "source": "Почта", "address": "Synthetic address",
+      "system": "Synthetic system", "task": "", "assembly": "", "installation": "", "report": "",
+      "due": "2030-01-01", "quantity": 1, "area": 1, "readiness": 0, "contract": 0,
+      "paid": 0, "purchase": 0, "cost": 0, "quote": 0
+    }],
+    "inquiries": [{
+      "id": "a8647704-dd03-4cad-8083-50d66fd7baeb", "client": "Synthetic legacy client",
+      "phone": "", "source": "Почта", "subject": "Synthetic migrated inquiry", "status": "В сделке",
+      "callback": "", "managerId": "tg-90003", "createdBy": "tg-90003",
+      "createdAt": "2026-01-01T10:00:00Z", "updatedAt": "2026-01-01T10:00:00Z",
+      "revision": 1, "creationKey": "synthetic-legacy", "orderId": "P1-SYNTHETIC",
+      "history": [{"id":"legacy-event","at":"2026-01-01T10:00:00Z","actorId":"tg-90003",
+                   "actorName":"Synthetic staff","text":"Synthetic imported history"}]
+    }]
+  },
+  "card_messages": [{
+    "id": "legacy-note", "conversation": "inquiry:a8647704-dd03-4cad-8083-50d66fd7baeb",
+    "channel": "note", "actor": "tg-90003", "sender": "Synthetic staff", "body": "Synthetic migrated note",
+    "target": "", "status": "saved", "at": 1767261600000
+  }]
+}

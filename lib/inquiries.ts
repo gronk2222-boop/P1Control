@@ -5,7 +5,7 @@ import {cancelTeamHandoff,createTeamHandoff,type DepartmentState} from './depart
 import {inquirySalesStage,inquiryStatuses,needsCallback,type Inquiry,type InquiryRow} from './inquiries-shared.ts';
 export type InquiryState=WorkflowState&DepartmentState&{inquiries?:Inquiry[]};
 const commercial=(a:Actor)=>['director','manager'].includes(a.role);
-const allowed=(a:Actor,i:Inquiry)=>commercial(a)&&(a.role==='director'||(i.managerId===a.id||!i.managerId&&i.createdBy==='telegram-secretary'));
+const allowed=(a:Actor,i:Inquiry)=>commercial(a)&&(a.role==='director'||(i.managerId===a.id||!i.managerId&&['telegram-secretary','crm-channel'].includes(i.createdBy)));
 function exact(b:Record<string,unknown>,keys:string[]){if(Object.keys(b).some(k=>!keys.includes(k)))throw new Denied(400,'Недопустимые поля запроса');}
 function text(v:unknown,max:number,required=false){if(typeof v!=='string'||v.length>max||required&&!v.trim())throw new Denied(400,'Проверьте поля обращения');return v.trim();}
 function values(b:Record<string,unknown>,allowEmptyPhone=false){
@@ -83,7 +83,7 @@ export function executeInquiry(s:InquiryState,a:Actor,action:string,b:Record<str
  }
  if(action==='inquiry-update'){
   exact(b,['id','revision','client','phone','source','subject','status','callback','note']);if(i.orderId)throw new Denied(409,'Обращение уже переведено в сделку');if(b.revision!==i.revision)throw new Denied(409,'Обращение изменено. Обновите данные и проверьте результат разговора.');
-  const v=values(b,i.createdBy==='telegram-secretary'||(i.createdBy==='sales-mail'||i.createdBy==='social-inbox')),note=text(b.note,1500,true);history(i,a,v.status+' · '+note+(v.callback?' · Перезвон: '+new Date(v.callback).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'}):''));if(v.status==='Отказ'){cancelTeamHandoff(s,i.stageTaskId);i.stageTaskId=undefined;i.salesStage='Отказ'}
+  const v=values(b,i.createdBy==='telegram-secretary'||(i.createdBy==='sales-mail'||i.createdBy==='social-inbox'||i.createdBy==='crm-channel')),note=text(b.note,1500,true);history(i,a,v.status+' · '+note+(v.callback?' · Перезвон: '+new Date(v.callback).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'}):''));if(v.status==='Отказ'){cancelTeamHandoff(s,i.stageTaskId);i.stageTaskId=undefined;i.salesStage='Отказ'}
   else if(i.status==='Отказ'){i.salesStage='Новая заявка'}
   Object.assign(i,v);if(i.managerId===a.id&&!i.takenAt){i.takenAt=new Date().toISOString();i.takenBy=a.id;}if(!i.managerId)i.managerId=a.id;i.revision++;return {id:i.id};
  }

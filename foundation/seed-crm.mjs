@@ -20,7 +20,7 @@ try {
   }
   db.exec('CREATE TABLE IF NOT EXISTS work_password_accounts (telegram_id TEXT PRIMARY KEY, login TEXT NOT NULL UNIQUE, salt TEXT NOT NULL, verifier TEXT NOT NULL, updated_at INTEGER NOT NULL)');
   const accounts={};
-  for(const [id,role] of [['90001','director'],['90002','engineer']]){
+  for(const [id,role] of [['90001','director'],['90002','engineer'],['90003','manager']]){
     const login='pilot-'+role, password=randomBytes(24).toString('hex'), salt=randomBytes(24).toString('hex');
     db.prepare('INSERT INTO work_members(telegram_id,name,username,role,status,joined_at) VALUES(?,?,?,?,?,?)').run(id,login,'',role,'active',Date.now());
     db.prepare('INSERT INTO work_password_accounts VALUES(?,?,?,?,?)').run(id,login,salt,await passwordVerifier(password,salt),Date.now());
