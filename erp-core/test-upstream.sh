@@ -8,7 +8,8 @@ cd "$work"
 base="https://archive.apache.org/dist/ofbiz"
 curl --fail --location --retry 3 --remote-name "$base/$archive"
 curl --fail --location --retry 3 --remote-name "$base/$archive.sha512"
-expected="$(grep -Eo '[a-fA-F0-9]{128}' "$archive.sha512" | head -n 1)"
+expected="$(sed 's/.*=//' "$archive.sha512" | tr -d '[:space:]' | grep -Eo '[a-fA-F0-9]{128}' | head -n 1)"
+[[ "$expected" =~ ^[a-fA-F0-9]{128}$ ]]
 [[ ${#expected} -eq 128 ]]
 printf '%s  %s\n' "$expected" "$archive" | sha512sum -c -
 unzip -q "$archive"
