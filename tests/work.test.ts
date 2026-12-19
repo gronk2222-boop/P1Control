@@ -216,6 +216,8 @@ test('Open cabinets require an explicit flag, never grant isOwner, and keep role
   assert.equal(directorSession.member.role,'director');assert.equal(directorSession.isOwner,false);assert.equal(directorSession.member.id,'tg-91001');assert.equal(directorSession.session.length,72);
   assert.equal((await call(db,'overview',undefined,directorSession.session,open)).status,200);
   assert.equal((await call(db,'team',undefined,directorSession.session,open)).status,403);
+  assert.equal((await call(db,'foundation-session',undefined,directorSession.session,open)).status,403);
+  assert.equal((await call(db,'foundation-session',undefined,directorSession.session)).status,403);
   assert.equal((await call(db,'approve',{telegramId:'10002',role:'manager'},directorSession.session,open)).status,403);
   const manager=await call(db,'open-session',{role:'manager'},'',open);assert.equal(manager.status,200);
   const managerSession=(await manager.json() as {session:string;member:{role:string};isOwner:boolean});

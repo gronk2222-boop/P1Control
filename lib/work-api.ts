@@ -432,10 +432,6 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
   // Open-cabinet demo identities never map to CRM owner admin, even if ids were misconfigured.
   const isOwner=!openCabinetSession&&member.telegram_id===config.ownerId&&member.role==='director'&&member.status==='active';
   if(openCabinetSession&&req.method!=='GET'&&!(req.method==='POST'&&route==='knowledge-search'))throw new Denied(403,'Режим просмотра: изменения отключены');
-  if(req.method==='GET'&&route==='foundation-session'){
-   if(!internal||openCabinetSession)throw new Denied(403);
-   return reply({id:actorId(member.telegram_id),role:member.role});
-  }
   const partnerPreview=path[0]==='partner-workspace';
   let partnerName='Феникс';
   if(partnerPreview){
@@ -493,6 +489,10 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
    await smsTables(db);
    const verified=await db.prepare('SELECT 1 AS ok FROM work_accountant_sessions s JOIN work_accountant_approvals a ON a.phone=s.phone JOIN work_phone_accounts p ON p.phone=a.phone AND p.telegram_id=a.telegram_id WHERE s.token_hash=? AND a.telegram_id=?').bind(tokenHash,member.telegram_id).first();
    if(!verified)throw new Denied(403,'Для бухгалтера требуется подтверждение номера руководителем и вход по звонку');
+  }
+  if(req.method==='GET'&&route==='foundation-session'){
+   if(!internal||viewing||partnerPreview||openCabinetMemberIds.has(member.telegram_id))throw new Denied(403);
+   return reply({id:actorId(member.telegram_id),role:member.role});
   }
   if(route==='speed'){
    if(!internal||viewing||partnerPreview)throw new Denied(403);
