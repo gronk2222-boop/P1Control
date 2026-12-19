@@ -15,7 +15,7 @@ export function salesCards(orders:SalesOrder[],inquiries:InquiryRow[],tasks:Work
   return {key:'inquiry:'+i.id,kind:'inquiry',id:i.id,stage,client:i.client,title:i.subject,phone:i.phone,source:i.source,
    managerId:i.managerId,managerName:i.managerName,amount:0,next:task?.title||(i.callback?'Перезвонить':'Назначить следующий контакт'),
    due:task?.due||i.callback,closed:stage==='Отказ',status:i.status==='Новое'&&!!i.takenBy&&i.takenBy===i.managerId?'В работе':i.status,
-   priority:false,inbox:stage===salesStages[0]&&i.status==="Новое"&&!i.salesStage&&!i.takenAt,lastMessage:[...i.history].reverse().find(e=>e.mail||e.social)?.text,createdAt:i.createdAt,stageAssignee:task?.assigneeName};
+   priority:false,inbox:stage===salesStages[0]&&i.status==="Новое"&&!i.salesStage&&!i.takenAt,lastMessage:[...i.history].reverse().find(e=>e.mail||e.social)?.text||i.history.at(-1)?.text,createdAt:i.createdAt,stageAssignee:task?.assigneeName};
  });
  const deals:SalesCard[]=orders.map(o=>{
   const task=tasks.filter(t=>t.orderId===o.id&&t.status==='open').sort((a,b)=>Date.parse(a.due)-Date.parse(b.due))[0],
@@ -23,7 +23,7 @@ export function salesCards(orders:SalesOrder[],inquiries:InquiryRow[],tasks:Work
   return {key:'order:'+o.id,kind:'order',id:o.id,stage,client:o.client||'Клиент не указан',title:o.title,phone:o.phone||'',source:o.source||'',
    managerId:o.managerId||'',managerName:o.managerName,amount:o.contract||o.quote||0,next:task?.title||handoff?.title||'Нет следующей задачи',
    due:task?.due||handoff?.due||'',closed:['Выиграна','Отказ'].includes(stage),status:stage,priority:o.priority==='high',
-   stageAssignee:task?undefined:handoff?.assigneeName};
+   lastMessage:linked.get(o.id)?.history.at(-1)?.text,stageAssignee:task?undefined:handoff?.assigneeName};
  });
  return [...leads,...deals];
 }
