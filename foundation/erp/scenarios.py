@@ -39,13 +39,13 @@ def run():
     stores = "Stores - P1T"
     finished = "Finished Goods - P1T"
     wip = "Work In Progress - P1T"
-    for code in (profile, window):
-        insert("Item", item_code=code, item_name=code, item_group="All Item Groups",
+    for code, group in ((profile, "Raw Material"), (window, "Products")):
+        insert("Item", item_code=code, item_name=code, item_group=group,
                stock_uom="Nos", is_stock_item=1, valuation_rate=10)
     customer = insert("Customer", customer_name=f"Synthetic Window Buyer {suffix}",
-                      customer_type="Company", customer_group="All Customer Groups", territory="All Territories")
+                      customer_type="Company", customer_group="Commercial", territory="United States")
     supplier = insert("Supplier", supplier_name=f"Synthetic Profile Supplier {suffix}",
-                      supplier_group="All Supplier Groups", supplier_type="Company")
+                      supplier_group="Raw Material", supplier_type="Company")
 
     sale = submit("Sales Order", company=COMPANY, customer=customer.name,
                   transaction_date=today, delivery_date=today,

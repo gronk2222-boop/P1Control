@@ -46,7 +46,7 @@ class ERPNext:
         item = self.read_item(code)
         if item is None:
             response = self.request("POST", "/api/resource/Item", json={
-                "item_code": code, "item_name": label, "item_group": "All Item Groups",
+                "item_code": code, "item_name": label, "item_group": "Products",
                 "stock_uom": "Nos", "is_stock_item": 0,
             })
             item = self.parse(response) if response.is_success else self.read_item(code)
