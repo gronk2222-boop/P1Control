@@ -36,8 +36,7 @@ def run():
 
     suffix = uuid.uuid4().hex[:12]
     profile, window = f"P1-PROFILE-{suffix}", f"P1-WINDOW-{suffix}"
-    company = frappe.get_doc("Company", COMPANY)
-    stores = company.default_warehouse or "Stores - P1T"
+    stores = "Stores - P1T"
     finished = "Finished Goods - P1T"
     wip = "Work In Progress - P1T"
     for code in (profile, window):
