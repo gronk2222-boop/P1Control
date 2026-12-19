@@ -773,3 +773,29 @@ html:has(.p1-profile-dialog[open]),html:has(.p1-profile-dialog[open]) body,html:
 .p1-receipt-pages > * { min-width:0; overflow-wrap:anywhere; padding:12px 0; border-top:1px solid var(--p1-line); }
 .p1-receipt-pages .p1-ops-toolbar { margin:6px 0 0; }
 .p1-receipt-pages button { min-height:44px; }
+
+/* Conversation in a sales card */
+.p1-dialog.p1-chat-dialog{width:min(1480px,96vw);max-width:1480px}
+.p1-conversation-layout{display:grid;grid-template-columns:minmax(0, .85fr) minmax(0,1.15fr);gap:20px;align-items:start}
+.p1-conversation-info{min-width:0}
+.p1-client-conversation{position:sticky;top:0;display:flex;flex-direction:column;min-width:0;height:min(70vh,760px);min-height:440px;border:1px solid var(--p1-line,#d5dbe2);border-radius:16px;background:var(--p1-surface,#fff);overflow:hidden}
+.p1-client-conversation>header{display:flex;justify-content:space-between;align-items:center;padding:16px;border-bottom:1px solid var(--p1-line,#d5dbe2)}
+.p1-client-conversation h3{display:flex;align-items:center;gap:8px;margin:0;font-size:17px}
+.p1-client-conversation header p{margin:5px 0 0;font-size:12px;opacity:.7}
+.p1-client-channels{display:flex;flex-wrap:wrap;gap:7px;padding:12px 16px 3px}
+.p1-client-channels button{display:flex;gap:6px;align-items:center;padding:7px 10px;border:1px solid var(--p1-line,#d5dbe2);border-radius:9px;color:inherit;background:transparent;font:inherit;cursor:pointer}
+.p1-client-channels button.active{border-color:#977426;background:#97742620}
+.p1-client-channels button span{width:7px;height:7px;border-radius:50%;background:#a5a5a5}
+.p1-client-channels button span.connected{background:#249d73}
+.p1-client-channel-status{padding:0 16px;margin:7px 0;font-size:12px;overflow-wrap:anywhere;opacity:.8}
+.p1-client-messages{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:16px;background:#7890a10b}
+.p1-client-message{max-width:88%;align-self:flex-start;border:1px solid var(--p1-line,#d5dbe2);border-radius:12px 12px 12px 3px;padding:10px 12px;overflow-wrap:anywhere}
+.p1-client-message.out{align-self:flex-end;background:#4a988719;border-color:#4a98874d;border-radius:12px 12px 3px 12px}
+.p1-client-message p{white-space:pre-wrap;margin:5px 0}
+.p1-client-message small{font-size:11px;opacity:.72}
+.p1-client-composer{padding:12px;display:grid;gap:8px;border-top:1px solid var(--p1-line,#d5dbe2)}
+.p1-client-composer textarea{width:100%;resize:vertical;min-height:60px;font:inherit;color:inherit;background:transparent;border:1px solid var(--p1-line,#d5dbe2);border-radius:9px;padding:10px}
+.p1-client-composer button{justify-self:end}
+.p1-client-conversation>.p1-error{margin:8px 12px}
+@media(max-width:900px){.p1-conversation-layout{grid-template-columns:1fr}.p1-client-conversation{position:static;height:65vh;min-height:360px}.p1-dialog.p1-chat-dialog{width:96vw}}
+.p1-inbox-preview{font-size:12px;line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;padding:6px 8px;border-radius:6px;background:#7890a117}
