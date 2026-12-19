@@ -80,9 +80,10 @@ def deal_of(db, kind, deal_id, lock=False):
 
 
 @router.get("/cards/{kind}/{deal_id}/messages", dependencies=[Depends(trusted)])
-def messages(kind: Literal["order", "inquiry"], deal_id: str):
+def messages(kind: Literal["order", "inquiry"], deal_id: str, revision: int):
     with connect() as db:
-        deal_of(db, kind, deal_id)
+        if deal_of(db, kind, deal_id, lock=True)["revision"] != revision:
+            raise HTTPException(409, "CRM card changed")
         return [r["attributes"] for r in db.execute("""
             SELECT attributes FROM crm_message WHERE deal_id=%s AND origin='card'
             ORDER BY (attributes->>'at')::bigint DESC, id LIMIT 200

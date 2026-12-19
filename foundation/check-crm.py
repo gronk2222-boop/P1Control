@@ -6,6 +6,7 @@ import socket
 import sys
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from email.message import EmailMessage
 
 import httpx
@@ -27,10 +28,11 @@ def require(response, status=200):
     return response.json()
 
 
+@contextmanager
 def signed_in(role):
-    client = httpx.Client(timeout=20, trust_env=False, headers={"Origin": crm})
-    require(client.post(crm + "/api/work/password-auth", json=accounts[role]))
-    return client
+    with httpx.Client(timeout=20, trust_env=False, headers={"Origin": crm}) as client:
+        require(client.post(crm + "/api/work/password-auth", json=accounts[role]))
+        yield client
 
 
 def verify_chat(client, card, snippets):

@@ -25,6 +25,7 @@ export async function clientConversation(req:Request,kind:string,id:string,c:Con
  // Keep the conversation attached to the original lead after conversion.
  const key=lead?'inquiry:'+lead.id:'order:'+id;
  const storePath='/cards/'+(lead?'inquiry':'order')+'/'+encodeURIComponent(lead?.id??id);
+ const revision=lead?.revision??order?.revision;
  const emailEvent=[...(lead?.history||[])].reverse().find(e=>e.mail&&address(e.mail.from));
  const email=emailEvent?.mail?.from||(order?.email&&address(order.email)?order.email:'');
  const subject=(emailEvent?.mail?.topic||order?.title||lead?.subject||'Запрос').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,170);
@@ -48,7 +49,7 @@ export async function clientConversation(req:Request,kind:string,id:string,c:Con
   const chosen=channels.find(x=>x.id===channel);if(!chosen?.enabled)throw new Denied(409,chosen?.reason||'Канал недоступен');
   if(channel==='note'){
    const text=b.text.trim();
-   if(c.crm)return crmStore(c.crm,storePath+'/notes','POST',{id:b.id,actor:actor.id,sender:actor.name,text,revision:lead?.revision??order?.revision});
+   if(c.crm)return crmStore(c.crm,storePath+'/notes','POST',{id:b.id,actor:actor.id,sender:actor.name,text,revision});
    await db.prepare("INSERT OR IGNORE INTO work_client_messages VALUES(?,?,?,?,?,?,?,?, 'saved')").bind(b.id,key,channel,actor.id,actor.name,text,'',Date.now()).run();
    const saved=await db.prepare('SELECT conversation,channel,actor,body FROM work_client_messages WHERE id=?').bind(b.id).first<{conversation:string;channel:string;actor:string;body:string}>();
    if(!saved||saved.conversation!==key||saved.channel!==channel||saved.actor!==actor.id||saved.body!==text)throw new Denied(409,'Номер сообщения уже используется');
@@ -72,7 +73,7 @@ export async function clientConversation(req:Request,kind:string,id:string,c:Con
  }
  if(req.method!=='GET')throw new Denied(405);
  const messages:Message[]=(lead?.history||[]).filter(e=>!chat||!e.social||lead?.source!=='Telegram').map(e=>({id:e.id,channel:e.mail?'email':e.social?(lead?.source==='Telegram'?'telegram':lead?.source==='Авито'?'avito':lead?.source||'other'):'note',text:e.text,at:Date.parse(e.at),direction:e.mail||e.social?'in':'note',status:e.mail||e.social?'received':'saved',sender:e.actorName}));
- const outgoing=c.crm?{results:await crmStore<CardMessage[]>(c.crm,storePath+'/messages')}:await db.prepare('SELECT id,channel,body,at,status,sender FROM work_client_messages WHERE conversation=? ORDER BY at DESC LIMIT 200').bind(key).all<{id:string;channel:string;body:string;at:number;status:string;sender:string}>();
+ const outgoing=c.crm?{results:await crmStore<CardMessage[]>(c.crm,storePath+'/messages?revision='+revision)}:await db.prepare('SELECT id,channel,body,at,status,sender FROM work_client_messages WHERE conversation=? ORDER BY at DESC LIMIT 200').bind(key).all<{id:string;channel:string;body:string;at:number;status:string;sender:string}>();
  messages.push(...outgoing.results.map(e=>({id:e.id,channel:e.channel,text:e.body,at:e.at,direction:e.channel==='note'?'note' as const:'out' as const,status:e.status==='sending'&&Date.now()-e.at>60000?'unknown':e.status,sender:e.sender})));
  if(chat){const u=new URL(req.url);u.searchParams.set('chat',chat);const thread=await telegramChat(new Request(u),'telegram-chat',db,actor,c.staff,false,c.token,c.staffBotId,c.bridgeKey,c.readOnly) as {messages:{id:string;body:string;sender:string;at:number;status:string}[]};messages.push(...thread.messages.map(e=>({id:e.id,channel:'telegram',text:e.body,at:e.at,direction:e.status==='received'?'in' as const:'out' as const,status:e.status,sender:e.sender})));}
  return {channels,messages:messages.sort((a,b)=>a.at-b.at),readOnly:c.readOnly};
