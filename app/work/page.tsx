@@ -6,13 +6,13 @@ import {useWorkClock} from '../../components/use-work-clock';
 import {roleHome,firstSection} from '../../lib/work-home';
 import CardDraft from '../../components/card-draft';
 import {clearDrafts,draftStore,saveOnce} from '../../lib/work-resilience';
-import {prepareTelegram,startupFetch,telegramApp} from '../../lib/work-startup';
+import {startupFetch} from '../../lib/work-startup';
 import {Alerts,Dispatch} from '../../components/control-day';
 import {ObjectOverview,ObjectTabs,Field,Contact} from '../../components/object-overview';
 import {type DirectoryRow} from '../../components/work-company-directory';
-import WorkSms from '../../components/work-sms';
+import WorkLogin from '../../components/work-login';
 import WorkUpdate from "../../components/work-update";
-import WorkApp,{PasswordLogin,useP1App} from '../../components/work-app';
+import WorkApp,{useP1App} from '../../components/work-app';
 import useMobileViewport from '../../hooks/use-mobile-viewport';
 import {fallbackTab} from '../../lib/work-back';
 import useWorkHistory from '../../hooks/use-work-history';
@@ -20,7 +20,7 @@ import {validateWorkAttachments} from '../../lib/work-attachments';
 import {clientId} from '../../lib/client-id';
 import {hasBillingAccess,assignableWorkRoles,canRequestWorkRole,isRequestableWorkRole,requestableWorkRoles,workAccessRole,type RequestableWorkRole} from '../../lib/work-roles';
 import {ArrowLeft,Home,ArrowRight,ArrowUpRight,Calculator,CalendarDays,Check,CheckCheck,ChevronRight,ClipboardList,Clock3,Factory,FileSpreadsheet,History,LayoutDashboard,LayoutGrid,List,LockKeyhole,Mail,MapPin,Menu,Monitor,MoreHorizontal,Phone,Plus,RefreshCw,Search,ShieldCheck,SlidersHorizontal,Users,X} from 'lucide-react';
-import WorkDisplay,{WorkBrowserLogin} from '../../components/work-display';
+import WorkDisplay from '../../components/work-display';
 import WorkNavigation from '../../components/work-navigation';
 import WorkRoleView,{type ViewRole} from '../../components/work-role-view';
 import {phoneKey, matchesCallbackPeriod, type CallbackPeriod, type InquiryRow} from '../../lib/inquiries-shared';
@@ -54,6 +54,7 @@ const WorkCorporateMail=deferredSection(()=>import('../../components/work-corpor
 const WorkAccounting=deferredSection(()=>import('../../components/work-accounting'));
 const WorkInstallers=deferredSection(()=>import('../../components/work-installers'));
 const WorkNotifications=deferredSection(()=>import('../../components/work-notifications'));
+const WorkClientConversation=deferredSection(()=>import('../../components/work-client-conversation'));
 const WorkInquiries=deferredSection(()=>import('../../components/work-inquiries'));
 const WorkDirectory=deferredSection(async()=>({default:(await import('../../components/work-operations')).WorkDirectory}));
 const WorkStock=deferredSection(async()=>({default:(await import('../../components/work-operations')).WorkStock}));
@@ -136,11 +137,11 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  const viewMode=useRef<{role:ViewRole;member:string}>({role:'',member:''}),loadVersion=useRef(0);
  const [viewRole,setViewRole]=useState<ViewRole>(''),[viewMember,setViewMember]=useState('');
  const [me,setMe]=useState<Me|null>(null),[data,setData]=useState<Data|null>(null),[team,setTeam]=useState<(Member&{hasPasswordLogin:boolean;hasPhoneLogin:boolean})[]>([]);
- const [phoneReady,setPhoneReady]=useState<boolean>();
+
  const [rosterStatus,setRosterStatus]=useState<'waiting'|'ready'|'error'>('waiting');
  const refreshSequence=useRef(0);
  const [requestedRole,setRequestedRole]=useState('');
- const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[preview,setPreview]=useState(false),[openCabinets,setOpenCabinets]=useState(false),[openActors,setOpenActors]=useState<OpenActor[]>([]),[configured,setConfigured]=useState(true);
+ const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[openCabinets,setOpenCabinets]=useState(false),[openActors,setOpenActors]=useState<OpenActor[]>([]),[configured,setConfigured]=useState(true);
  const [tab,setTab]=useState<Tab>('Сегодня'),[selected,setSelected]=useState<string|null>(null),[cardTab,setCardTab]=useState('Обзор'),[search,setSearch]=useState(''),[pipeline,setPipeline]=useState<'sales'|'execution'>('sales'),[stageFilter,setStageFilter]=useState('Все этапы'),[person,setPerson]=useState('Все'),[attention,setAttention]=useState('Все'),[view,setView]=useState<'list'|'board'>('list');
  const [editor,setEditor]=useState<'create'|'details'|null>(null),[form,setForm]=useState(inputFields),[quick,setQuick]=useState(false),[taskComposer,setTaskComposer]=useState(false),[taskOrder,setTaskOrder]=useState(''),[taskTitle,setTaskTitle]=useState(''),[taskDue,setTaskDue]=useState(nextDeadline),[assignee,setAssignee]=useState(''),[taskId,setTaskId]=useState(''),[completing,setCompleting]=useState<Task|null>(null),[result,setResult]=useState(''),[taskFilter,setTaskFilter]=useState('Открытые');
  const [rescheduling,setRescheduling]=useState<Task|null>(null),[newDeadline,setNewDeadline]=useState('');
@@ -234,7 +235,9 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
   setEditor(null);setForm(inputFields);setInquiryModal(false);setInquirySignal(0);setInquiryOpen(null);
   setMenuOpen(false);setAccountOpen(false);setRequestedRole('');
   if(me?.member.status!=='active')return;
-  const next=firstSection(me.member.role,new URLSearchParams(window.location.search).get('section'),me.isOwner,!!partner);
+  const requested=new URLSearchParams(window.location.search).get('section');
+  const localDirector=me.isOwner&&!partner&&['localhost','127.0.0.1','[::1]'].includes(window.location.hostname);
+  const next=firstSection(me.member.role,requested||(localDirector?'sales':null),me.isOwner,!!partner);
   prepareSection(next);
   setTab(next);setPipeline('sales');setSelected(null);setPerson('Все');setStageFilter('Все этапы');
  }
@@ -344,7 +347,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
   setBusy(true);setError('');
   try{
    await request('logout',{});clearDrafts();setEditor(null);setInquiryModal(false);
-   loadVersion.current++;setPhoneReady(undefined);rememberSession('','signed-out');currentData.current=null;
+   loadVersion.current++;rememberSession('','signed-out');currentData.current=null;
    setMe(null);setData(null);setTeam([]);setAccountOpen(false);setMenuOpen(false);setNotice('');setSelected(null);setRequestedRole('');
   }catch(e){setError((e as Error).message);}finally{setBusy(false);}
  }
@@ -352,11 +355,6 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
   loadVersion.current++;rememberSession(session,memberId);setError('');setSelected(null);await refresh();
  }
  async function passwordSignIn(login:string,password:string){const m=await request<Me>('password-auth',{login,password});await finishManualSignIn(m.member.id);}
- async function browserSignIn(code:string){const m=await request<Me&{session:string}>('browser-auth',{code});await finishManualSignIn(m.member.id,m.session);}
- async function signIn(previewId?:string){loadVersion.current++;setBusy(true);setError('');setNotice('');setInquirySignal(0);setInquiryOpen(null);setInquiryModal(false);setCallbackSignal(undefined);setMe(null);setData(null);setTeam([]);setSelected(null);try{
-  const tg=telegramApp();
-  const m=await request<Me&{session:string}>('auth',previewId?{previewId}:{initData:tg?.initData||''});rememberSession(m.session,'');setRequestedRole('');await refresh();tg?.ready?.();tg?.expand?.();
- }catch(e){setError((e as Error).message);}finally{setBusy(false);setLoading(false);}}
  async function openAsRole(role:string){
   loadVersion.current++;setBusy(true);setError('');setNotice('');setInquirySignal(0);setInquiryOpen(null);setInquiryModal(false);setCallbackSignal(undefined);
   viewMode.current={role:'',member:''};setViewRole('');setViewMember('');setMe(null);setData(null);setTeam([]);setSelected(null);setAccountOpen(false);setMenuOpen(false);
@@ -377,8 +375,6 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
   if(partner){await refresh();return}
   const settings=await request<{configured:boolean;preview:boolean;openCabinets?:boolean;actors?:OpenActor[];phoneReady?:boolean}>('status?login=1').catch(()=>null);
   if(settings){
-   setPhoneReady(settings.phoneReady);
-   setPreview(settings.preview);
    setConfigured(settings.configured||!!settings.openCabinets);
    if(settings.openCabinets){
     setOpenCabinets(true);
@@ -391,7 +387,6 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
    }
   }
   const session=async()=>{
-   if(await prepareTelegram()){await signIn();return}
    if(manualAccount.current!=='signed-out')try{await refresh();}catch(e){if((e as {status?:number}).status!==401)throw e;}
   };
   await session();
@@ -539,7 +534,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
    {id:'Календарь',label:'Календарь',icon:CalendarDays,show:true},
    {id:'Сегодня',label:'Сегодня',icon:LayoutDashboard,show:true},
    {id:'Задачи',label:'Задачи',icon:CheckCheck,show:hasObjectWorkspace,count:data?.summary.overdue},
-   {id:objectsTab,label:commercial?'Продажи и объекты':role==='engineer'?'Объект':'Мои объекты',icon:LayoutGrid,show:hasObjectWorkspace},
+   {id:objectsTab,label:commercial?'Продажи · канбан':role==='engineer'?'Объект':'Мои объекты',icon:LayoutGrid,show:hasObjectWorkspace},
    {id:'Обращения',label:'Обращения',icon:Phone,show:commercial},
    {id:'Клиенты',label:'Клиенты',icon:Users,show:clientAccess},
   ]},
@@ -623,6 +618,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
   {canChooseRole&&me.member.requestedRole&&<button className="p1-link" type="button" disabled={busy} onClick={()=>void submitRoleRequest(null)}>Отозвать запрос роли</button>}
  </form>;
  const navigation=<>{canChooseRole&&<button onClick={openAccount}><Users size={19}/>Рабочая роль</button>}{sectionButtons()}{['director','manager','engineer'].includes(role)&&<a className="p1-knowledge-nav" href="https://proizvodstvo1.online/knowledge/" target="_blank" rel="noopener noreferrer">Институт СПК</a>}</>;
+ if(!me&&!openCabinets&&!partner)return <WorkLogin loading={loading} error={error} onLogin={passwordSignIn}/>;
  if(fullPartner&&!partner)return <Workspace key={fullPartner.id} partner={fullPartner} onExit={()=>setFullPartner(null)}/>;
  if(tab==='Кабинет Феникса'&&ownerControls&&me?.member.status==='active')return <main className="p1-app phoenix-workspace"><button className="p1-primary" onClick={()=>setFullPartner({id:'phoenix',name:'Феникс'})}>Открыть рабочий кабинет руководителя Феникса</button><WorkPartnerPilot request={request} onExit={()=>go('Партнёры по России')}/></main>;
  return <div className={'p1-app'+(salesScreen&&me?.member.status==='active'?' p1-sales-workspace':'')+(role==='manager'?' p1-is-manager':'')}>
@@ -630,14 +626,14 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  <WorkNavigation open={menuOpen} onClose={()=>setMenuOpen(false)}><a className="p1-brand" href="/work"><span>P1</span><div><b>CONTROL</b><small>ПРОИЗВОДСТВО №1</small></div></a><div className="p1-workspace"><span className="dot"/>Рабочее пространство</div>{me?.member.status==='active'&&<nav>{external?<><button className={tab==='Биржа СПК'?'active':''} onClick={()=>go('Биржа СПК')}><Users size={19}/>Биржа СПК</button><button onClick={()=>go('Календарь')}>Календарь</button>{role==='partner'&&<button onClick={()=>go('Счета и реквизиты')}>Счета и реквизиты</button>}</>:navigation}</nav>} <div className="p1-sidebar-foot"><ShieldCheck size={18}/><p>Доступ по рабочей роли</p>{me&&<div className="p1-user"><span>{(displayName||me.member.name)[0]}</span><div><b>{displayName}</b><small>{labels[selectedRole]}</small></div></div>}{me?.member.status==='active'&&!viewRole&&!openCabinets&&<button className="p1-secondary p1-signout" onClick={signOut}>Выйти из CRM</button>}</div></WorkNavigation>
  <main className="p1-main" inert={menuOpen}>{partner&&<button className="p1-secondary" onClick={onExit}>Выйти из кабинета партнёра</button>}
  {openCabinets&&<div className="p1-preview p1-open-cabinets"><span>Локальный открытый кабинет · только просмотр · выбор роли</span><label>Посмотреть как <select aria-label="Рабочая роль кабинета" disabled={busy||loading} value={me?.member.role||'director'} onChange={event=>void openAsRole(event.target.value)}>{(openActors.length?openActors:[{id:'91001',role:'director',name:'Руководитель',label:'Руководитель'}]).map(actor=><option key={actor.role} value={actor.role}>{actor.label||actor.name}</option>)}</select></label></div>}
- {preview&&!openCabinets&&<div className="p1-preview"><span>Локальная проверка · отдельная база</span><button disabled={busy} onClick={()=>signIn('owner')}>Руководитель</button><button disabled={busy} onClick={()=>signIn('employee')}>Сотрудник</button></div>}
+
  {!partner&&!loading&&!openCabinets&&<WorkUpdate busy={busy||offline||modalActive} settings={tab==='Приложение и вход'&&me?.member.status==='active'}/>}
  {offline&&<p className="p1-error" role="status">Нет сети. Данные могут устареть. При восстановлении связи CRM обновит данные без повторной отправки изменений.</p>}
  <div className="p1-topbar">{me?.member.status==='active'&&<button className="p1-menu-toggle" aria-label="Открыть меню" aria-expanded={menuOpen} aria-controls="p1-work-menu" onClick={()=>setMenuOpen(true)}><Menu size={19}/><span>Меню</span></button>}<span><strong className="p1-company-mark">{partner?.name||'Производство №1'}</strong> <ChevronRight size={13}/><b>{me?.member.status==='active'?title:'Вход'}</b></span><div>{me&&!viewRole?<button className={'p1-account-toggle'+(role==='director'?' p1-lead-account':'')} aria-label={'Аккаунт · '+labels[me.member.role]} onClick={openAccount}><span className="p1-account-emblem" aria-hidden="true">{role==='director'?<ShieldCheck size={14}/>:<Users size={14}/>}</span><span>{labels[me.member.role]}</span><ChevronRight size={13} aria-hidden="true"/></button>:viewRole?<span>{labels[viewRole]}</span>:null}<button className="p1-icon" aria-label="Обновить данные" disabled={busy||!me} onClick={()=>refresh().catch(e=>setError(e.message))}><RefreshCw size={17}/></button></div></div>
  {me?.member.status==='active'&&<nav className="p1-location-bar" aria-label="Навигация по CRM">
   <button className="p1-secondary" disabled={busy} onClick={navigationHistory.back}><ArrowLeft size={17}/>Назад</button>
   <button className="p1-secondary p1-nav-accent" aria-current={tab===homeTab?'page':undefined} disabled={busy} onClick={()=>go(homeTab)}><Home size={17}/>Главная</button>
-  <button className="p1-secondary p1-nav-accent" aria-current={tab==='Ещё'?'page':undefined} disabled={busy} onClick={()=>go('Ещё')}><LayoutGrid size={17}/>Все разделы</button>{!viewRole&&<button className="p1-secondary p1-shortcut-login" disabled={busy} onClick={()=>go('Приложение и вход')}><Monitor size={17}/>Вход в ярлык</button>}{!external&&<button className="p1-secondary p1-market-shortcut p1-nav-accent" aria-current={tab==='Рынок'?'page':undefined} disabled={busy} onClick={()=>go('Рынок')}><LayoutGrid size={17}/>Рынок</button>}
+  {commercial&&<button className="p1-secondary p1-nav-accent" aria-current={salesScreen?'page':undefined} disabled={busy} onClick={()=>{setPipeline('sales');go('Сделки')}}><LayoutGrid size={17}/>Продажи</button>}<button className="p1-secondary p1-nav-accent" aria-current={tab==='Ещё'?'page':undefined} disabled={busy} onClick={()=>go('Ещё')}><LayoutGrid size={17}/>Все разделы</button>{!viewRole&&<button className="p1-secondary p1-shortcut-login" disabled={busy} onClick={()=>go('Приложение и вход')}><Monitor size={17}/>Вход в ярлык</button>}{!external&&<button className="p1-secondary p1-market-shortcut p1-nav-accent" aria-current={tab==='Рынок'?'page':undefined} disabled={busy} onClick={()=>go('Рынок')}><LayoutGrid size={17}/>Рынок</button>}
  </nav>}
  {me?.isOwner&&me.member.status==='active'&&(tab==='Сегодня'||tab==='Команда'||!!viewRole)&&<WorkRoleView role={viewRole} member={viewMember} members={team} busy={busy} onChange={switchView}/>}
 
@@ -647,7 +643,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
   {!external&&<button className="p1-primary" disabled={busy} onClick={()=>go('Секретарь')}><ClipboardList size={17}/>Секретарь</button>}
  </>}{me?.member.status==='active'&&!external&&!salesScreen&&hasObjectWorkspace&&['Сегодня','Сделки','Задачи','Обращения'].includes(tab)&&<button className="p1-primary p1-desktop-add" disabled={busy} onClick={()=>tab==='Обращения'?newInquiry():tab==='Задачи'?addTask():commercial?create():addTask()}><Plus size={18}/>{tab==='Обращения'?'Записать звонок':tab==='Задачи'?'Новая задача':commercial?'Новая сделка':'Новая задача'}</button>}</div></header>}
  {error&&!modalActive&&<div className="p1-error" role="alert">{error}</div>}{notice&&!modalActive&&<div className="p1-success" role="status"><Check size={17}/>{notice}</div>}
- {loading?<Empty title={openCabinets?'Открываем кабинет…':'Проверяем вход…'} action={<button className="p1-link" onClick={()=>window.location.reload()}>Повторить загрузку</button>}/>:!configured&&!openCabinets?<Empty title="Подключение готовится" text="Вход команды ещё не включён руководителем." icon={<LockKeyhole/>}/>:!me&&openCabinets?<Empty title="Не удалось открыть кабинет" text={error||'Выберите роль ещё раз.'} action={<button className="p1-primary" disabled={busy} onClick={()=>void openAsRole('director')}>Открыть как руководитель</button>}/>:!me?<section className="p1-login"><h1>Личный кабинет P1 CONTROL</h1><WorkSms initialConfigured={phoneReady} request={request} onLogin={finishManualSignIn}/><details><summary>Войти по паролю сотрудника</summary><PasswordLogin onLogin={passwordSignIn}/></details><details><summary>Войти через служебный Telegram</summary><WorkBrowserLogin onLogin={browserSignIn}/><a className="p1-secondary" href="https://t.me/example_invalid_bot?start=crm" target="_blank" rel="noopener noreferrer">Открыть служебного бота <ArrowUpRight size={16}/></a></details><details><summary>Установить приложение</summary><WorkApp request={request}/></details></section>:me.member.status!=='active'?<section className="p1-login"><ShieldCheck size={42}/>
+ {loading?<Empty title={openCabinets?'Открываем кабинет…':'Проверяем вход…'} action={<button className="p1-link" onClick={()=>window.location.reload()}>Повторить загрузку</button>}/>:!configured&&!openCabinets?<Empty title="Подключение готовится" text="Вход команды ещё не включён руководителем." icon={<LockKeyhole/>}/>:!me&&openCabinets?<Empty title="Не удалось открыть кабинет" text={error||'Выберите роль ещё раз.'} action={<button className="p1-primary" disabled={busy} onClick={()=>void openAsRole('director')}>Открыть как руководитель</button>}/>:!me?<WorkLogin loading={false} error={error} onLogin={passwordSignIn}/>:me.member.status!=='active'?<section className="p1-login"><ShieldCheck size={42}/>
   <h2>{me.member.requestedRole?'Ожидаем подтверждения':'Выберите рабочую роль'}</h2>
   <p>{me.member.requestedRole?<><strong>{labels[me.member.requestedRole]}</strong> · заявка у руководителя.</>:'Выберите свой кабинет. После подтверждения руководителем здесь откроются ваши рабочие разделы.'}</p>
   {roleForm}
@@ -783,13 +779,13 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  {tab==='Монтаж объектов'&&installationAccess&&<WorkInstallationObjects installer={role==='installer'} readOnly={!!viewRole} key={role+':'+viewMember} request={request} onOpen={id=>{const o=orders.find(o=>o.id===id);if(o)open(o)}}/>}
  {tab==='Презентации'&&!external&&<WorkPresentations request={request} readOnly={!!viewRole}/>}
  {tab==='Рынок'&&!external&&<WorkMarketRates/>}
- {tab==='Приложение и вход'&&<>{!viewRole&&<WorkSms request={request} settings owner={ownerControls}/>}
+ {tab==='Приложение и вход'&&<>
  {canChooseRole&&<section className="p1-panel">
   <h2>Рабочая роль</h2><p>Ваш кабинет — <strong>{labels[me.member.role]}</strong>.</p>
   <p>{me.member.requestedRole?<>{labels[me.member.requestedRole]} · ожидает подтверждения руководителя.</>:'Чтобы перейти в другой кабинет, отправьте запрос руководителю.'}</p>
   {roleForm}
- </section>}<WorkDisplay request={request} authenticated={!viewRole} forApp/><WorkApp request={request} authenticated={!viewRole&&!me?.isOwner}/></>}
- {tab==='Ещё'&&<section className="p1-all-sections"><details className="p1-window-settings"><summary>Параметры окна</summary><WorkDisplay request={request} authenticated={!viewRole}/></details><label className="p1-module-search"><Search size={19}/><input type="search" value={sectionQuery} onChange={e=>setSectionQuery(e.target.value)} placeholder="Найти раздел: документы, покраска, склад…" aria-label="Найти раздел"/>{sectionQuery&&<button aria-label="Очистить поиск разделов" onClick={()=>setSectionQuery('')}><X size={16}/></button>}</label><div className="p1-section-index">{sectionButtons(sectionQuery)}</div>{!availableSections.some(i=>[i.label,i.id,sectionAliases[i.id],sections.find(g=>g.items.some(j=>j.id===i.id))?.title].join(' ').toLowerCase().includes(sectionQuery.trim().toLowerCase()))&&<p className="p1-empty">Раздел не найден. Попробуйте другое название.</p>}</section>}
+ </section>}<WorkApp request={request} authenticated={!viewRole&&!me?.isOwner}/></>}
+ {tab==='Ещё'&&<section className="p1-all-sections"><details className="p1-window-settings"><summary>Параметры окна</summary><WorkDisplay request={request} authenticated={false} passwordOnly/></details><label className="p1-module-search"><Search size={19}/><input type="search" value={sectionQuery} onChange={e=>setSectionQuery(e.target.value)} placeholder="Найти раздел: документы, покраска, склад…" aria-label="Найти раздел"/>{sectionQuery&&<button aria-label="Очистить поиск разделов" onClick={()=>setSectionQuery('')}><X size={16}/></button>}</label><div className="p1-section-index">{sectionButtons(sectionQuery)}</div>{!availableSections.some(i=>[i.label,i.id,sectionAliases[i.id],sections.find(g=>g.items.some(j=>j.id===i.id))?.title].join(' ').toLowerCase().includes(sectionQuery.trim().toLowerCase()))&&<p className="p1-empty">Раздел не найден. Попробуйте другое название.</p>}</section>}
 
  {tab==='Регламент'&&<section className="p1-panel p1-ops-panel"><h2>Как работаем</h2>
  <div className="p1-ops-grid">
@@ -864,7 +860,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
 
   <button className="p1-secondary" disabled={busy} onClick={signOut}>Сменить аккаунт</button>
  </Modal>}
- {commercial&&data&&<WorkInquiries key={draftScope} draftScope={draftScope} slot={inquirySlot} manager={role==='manager'&&!viewRole?data.actor.id:''} request={request} callbackSignal={callbackSignal} openSignal={inquiryOpen} rows={data.inquiries||[]} orders={orders} visible={tab==='Обращения'} createSignal={inquirySignal} busy={busy} error={error} act={act} onClear={()=>{setError('');setNotice('')}} onModalChange={setInquiryModal} onOpenOrder={id=>{const o=currentData.current?.orders.find(o=>o.id===id);if(o){go('Сделки');open(o)}}}/>}
+ {commercial&&data&&<WorkInquiries hideConversation={!!viewRole||!!partner} key={draftScope} draftScope={draftScope} slot={inquirySlot} manager={role==='manager'&&!viewRole?data.actor.id:''} request={request} callbackSignal={callbackSignal} openSignal={inquiryOpen} rows={data.inquiries||[]} orders={orders} visible={tab==='Обращения'} createSignal={inquirySignal} busy={busy} error={error} act={act} onClear={()=>{setError('');setNotice('')}} onModalChange={setInquiryModal} onOpenOrder={id=>{const o=currentData.current?.orders.find(o=>o.id===id);if(o){go('Сделки');open(o)}}}/>}
  {quick&&<Modal title="Добавить" onClose={()=>setQuick(false)} busy={busy}><div className="p1-quick">{commercial&&<MoreCard title="Записать звонок" text="Клиент, запрос и дата перезвона" icon={<Phone/>} onClick={newInquiry}/>} {commercial&&<MoreCard title="Сделку и клиента" text="Новый объект в рабочей базе" icon={<LayoutGrid/>} onClick={create}/>}<MoreCard title="Задачу сотруднику" text="Поручение и срок, можно без объекта" icon={<CheckCheck/>} onClick={()=>go('Задачи команды')}/><MoreCard title="Напоминание" text="Событие в вашем календаре" icon={<CalendarDays/>} onClick={()=>go('Календарь')}/>{['director','manager','accountant','lawyer'].includes(role)&&<MoreCard title="Документ" text="Договор, КП, счёт или акт" icon={<FileSpreadsheet/>} onClick={()=>go('Юридический отдел')}/>}</div></Modal>}
  {editor&&<Modal title={editor==='create'?'Новая сделка':'Клиент и объект'} onClose={()=>setEditor(null)} busy={busy} error={error}>
  {editor==='create'&&<CardDraft scope={draftScope} kind="order" id={requestId} form={form} disabled={busy} reset={()=>openDeal(true)}/>}
@@ -884,7 +880,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  </form></Modal>}
  {taskComposer&&<Modal title="Новая задача" onClose={()=>setTaskComposer(false)} busy={busy} error={error}><form className="p1-form" onSubmit={async e=>{e.preventDefault();const o=taskOrders.find(o=>o.id===taskOrder);if(!o){setError("Объект недоступен. Обновите данные.");return;}const r=await act('task-create',{orderId:o.id,id:taskId,title:taskTitle,due:taskDue+':00+03:00',assigneeId:assignee,revision:o.revision},'Задача поставлена');if(r)setTaskComposer(false)}}><label>Объект<select required value={taskOrder} onChange={e=>{setTaskOrder(e.target.value);setAssignee(data?.actor.id||'')}}>{taskOrders.map(o=><option key={o.id} value={o.id}>{o.title}</option>)}</select></label><FormInput label="Что нужно сделать" value={taskTitle} onChange={setTaskTitle} required maxLength={300} placeholder="Например, согласовать замер с клиентом"/><FormInput label="Срок, московское время" type="datetime-local" value={taskDue} onChange={setTaskDue} required/><label>Исполнитель<select required value={assignee} onChange={e=>setAssignee(e.target.value)}><option value={data?.actor.id}>{me?.member.name} · я</option>{commercial&&data?.staff.filter(s=>s.id!==data.actor.id&&(()=>{const o=orders.find(o=>o.id===taskOrder);return o&&[o.managerId,o.engineerId,o.productionId,o.installerId].includes(s.id)})()).map(s=><option key={s.id} value={s.id}>{s.name} · {labels[s.role]}</option>)}</select></label><button className="p1-primary p1-wide" disabled={busy}>Поставить задачу<Plus size={17}/></button></form></Modal>}
  {completing&&<Modal title="Результат задачи" onClose={()=>setCompleting(null)} busy={busy} error={error}><p className="p1-dialog-subtitle">{completing.title}</p><form className="p1-form" onSubmit={async e=>{e.preventDefault();const o=taskOrders.find(o=>o.id===completing.orderId);if(!o)return;const r=await act('task-complete',{orderId:o.id,taskId:completing.id,taskRevision:completing.revision,revision:o.revision,result},'Задача выполнена');if(r)setCompleting(null)}}><label>Что сделано<textarea required maxLength={1000} rows={4} value={result} onChange={e=>setResult(e.target.value)} placeholder="Зафиксируйте результат и договорённости"/></label><button className="p1-primary p1-wide" disabled={busy}>Завершить задачу<Check size={17}/></button></form></Modal>}
- {order&&!editor&&!taskComposer&&!completing&&<Modal title={order.title} subtitle={order.id} onClose={()=>setSelected(null)} busy={busy} error={error} wide>
+ {order&&!editor&&!taskComposer&&!completing&&<Modal title={order.title} subtitle={order.id} onClose={()=>setSelected(null)} busy={busy} error={error} wide chat={commercial&&!viewRole&&!partner?<WorkClientConversation key={order.id} request={request} kind="order" id={order.id} readOnly={openCabinets}/>:undefined}>
  <div className="p1-card-subtitle"><span>{order.client||order.system}</span>{commercial&&<button className="p1-link" disabled={busy} onClick={()=>edit(order)}>Изменить</button>}</div>
  <ObjectTabs active={cardTab} change={setCardTab} history={historyAccess} count={tasks.filter(task=>task.orderId===order.id&&task.status==='open').length}/>
  {cardTab==='Обзор'&&<>
@@ -945,11 +941,11 @@ function SearchBox({value,onChange,placeholder}:{value:string;onChange:(v:string
 function FormInput({label,onChange,...props}:{label:string;onChange:(v:string)=>void}&Omit<React.InputHTMLAttributes<HTMLInputElement>,'onChange'>){return <label>{label}<input {...props} onChange={e=>onChange(e.target.value)}/></label>}
 function MoreCard({title,text,icon,onClick}:{title:string;text:string;icon:ReactNode;onClick:()=>void}){return <button className="p1-more-card" onClick={onClick}>{icon}<div><b>{title}</b><p>{text}</p></div><ChevronRight size={18}/></button>}
 function EventRow({event,order,onOpen}:{event:Event;order?:Row;onOpen?:(o:Row)=>void}){return <div className="p1-event"><span><History size={15}/></span><div><p>{event.result}</p>{order&&<button className="p1-link" onClick={()=>onOpen?.(order)}>{order.title}</button>}<small>{event.actorName||'Сотрудник'} · {timeDate(event.at)}</small></div></div>}
-function Modal({title,subtitle,children,onClose,busy,error,wide}:{title:string;subtitle?:string;children:ReactNode;onClose:()=>void;busy:boolean;error?:string;wide?:boolean}){
+function Modal({title,subtitle,children,onClose,busy,error,wide,chat}:{title:string;subtitle?:string;children:ReactNode;onClose:()=>void;busy:boolean;error?:string;wide?:boolean;chat?:ReactNode}){
  const ref=useRef<HTMLElement>(null),close=useRef(onClose);useLayoutEffect(()=>{close.current=onClose;},[onClose]);
  useEffect(()=>{const previous=document.activeElement as HTMLElement,overflow=document.body.style.overflow;document.body.style.overflow='hidden';ref.current?.focus();return()=>{document.body.style.overflow=overflow;previous?.focus()}},[]);
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(ref.current!==Array.from(document.querySelectorAll('.p1-overlay > .p1-dialog')).at(-1))return;if(e.key==='Escape'&&!busy){e.preventDefault();close.current()}if(e.key==='Tab'){const nodes=ref.current?.querySelectorAll<HTMLElement>('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled])');if(!nodes?.length){e.preventDefault();return}const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&(document.activeElement===first||document.activeElement===ref.current)){e.preventDefault();last.focus()}else if(!e.shiftKey&&(document.activeElement===last||document.activeElement===ref.current)){e.preventDefault();first.focus()}}};document.addEventListener('keydown',key);return()=>document.removeEventListener('keydown',key)},[busy]);
- return <div className="p1-overlay" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)onClose()}}><section ref={ref} tabIndex={-1} className={'p1-dialog '+(wide?'p1-dialog-wide':'')} role="dialog" aria-modal="true" aria-label={title}><button className="p1-dialog-back p1-link" disabled={busy} onClick={onClose}><ArrowLeft size={17}/>Назад</button><button className="p1-dialog-close" aria-label="Закрыть окно" disabled={busy} onClick={onClose}><X size={20}/></button>{subtitle&&<div className="p1-eyebrow">{subtitle}</div>}<h2>{title}</h2>{error&&<div className="p1-error" role="alert">{error}</div>}{children}</section></div>
+ return <div className="p1-overlay" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)onClose()}}><section ref={ref} tabIndex={-1} className={'p1-dialog '+(wide?'p1-dialog-wide':'')+(chat?' p1-chat-dialog':'')} role="dialog" aria-modal="true" aria-label={title}><button className="p1-dialog-back p1-link" disabled={busy} onClick={onClose}><ArrowLeft size={17}/>Назад</button><button className="p1-dialog-close" aria-label="Закрыть окно" disabled={busy} onClick={onClose}><X size={20}/></button>{subtitle&&<div className="p1-eyebrow">{subtitle}</div>}<h2>{title}</h2>{error&&<div className="p1-error" role="alert">{error}</div>}{chat?<div className="p1-conversation-layout"><div className="p1-conversation-info">{children}</div>{chat}</div>:children}</section></div>
 }
 
 function VisibleUploads({request}:{request:<T>(path:string)=>Promise<T>}){

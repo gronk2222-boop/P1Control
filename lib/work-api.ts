@@ -33,7 +33,7 @@ import {supplierTable,procurementSuppliers,saveProcurementSupplier} from './proc
 import {callStart,callFinish} from './call-login.ts';
 import {smsPhone,smsTables,saveSmsSettings,startSms,finishSms,type SmsRuntime} from './sms-login.ts';
 import {importRegisterDocument} from './document-import.ts';
-import {passwordTables,loginPassword,savePassword,passwordSessionSeconds} from './password-login.ts';
+import {passwordTables,loginPassword,loginTestAdmin,savePassword,passwordSessionSeconds} from './password-login.ts';
 import {savePrivatePartner,addPartnerEvent,partnerFileRecords,type PartnerState} from './private-partners.ts';
 import {saveRegisterDocument,saveProcessor,documentsAccess,registerDocumentVisible,type DocumentState} from './document-register.ts';
 import {billHtml,presidentParty} from './billing-shared.ts';
@@ -68,6 +68,7 @@ import {executeMarketplace,marketplaceOverview} from './marketplace.ts';
 import {verifyTelegramPublicData,TelegramIdentityError} from './telegram.ts';
 import {customerContact,executeWorkflow,workflowProjection,firstTask} from './workflow.ts';
 import {executeInquiry,inquiryProjection} from './inquiries.ts';
+import {clientConversation} from './client-conversation.ts';
 import {objectCosts,sourceKeys,saveSheet,type Sources,type Sheet} from './object-costs.ts';
 import {cashCalendar,saveCash,type CashState} from "./cash-calendar.ts";
 import {directorFigures,directorActions} from "./director-center.ts";
@@ -76,7 +77,7 @@ import {mergeAttendanceImport,saveAttendance,timesheetOverview,type TimesheetSta
 import {assignableWorkRoles,canRequestWorkRole,isRequestableWorkRole,workAccessRole,staffRoleRequesters} from './work-roles.ts';
 type Member={telegram_id:string;name:string;username:string;role:string;status:string;joined_at:number;requested_role?:string|null};
 type Identity={telegramId:string;name:string;username:string;authDate:number;replayKey:string};
-export type WorkConfig={attendanceImport?:string;workshopRoster?:string;salesBridgeKey?:string;telegramChatToken?:string;sms?:SmsRuntime;corporateMail?:CorporateMailRuntime;botId:string;ownerId:string;knowledge?:KnowledgeRuntime;accountingFiles?:InstallerFileRuntime;installerFiles?:InstallerFileRuntime;notifications?:NotificationRuntime;preview?:boolean;/** Local-dev only: enable /work role switcher without Telegram login. Set via P1_OPEN_CABINETS=1. */openCabinets?:boolean;teamReview?:boolean;verify?:(raw:string,botId:string,maxAgeSeconds?:number)=>Promise<Identity>};
+export type WorkConfig={attendanceImport?:string;workshopRoster?:string;salesBridgeKey?:string;telegramChatToken?:string;sms?:SmsRuntime;corporateMail?:CorporateMailRuntime;botId:string;ownerId:string;knowledge?:KnowledgeRuntime;accountingFiles?:InstallerFileRuntime;installerFiles?:InstallerFileRuntime;notifications?:NotificationRuntime;preview?:boolean;testAdminPassword?:string;/** Local-dev only: enable /work role switcher without Telegram login. Set via P1_OPEN_CABINETS=1. */openCabinets?:boolean;teamReview?:boolean;verify?:(raw:string,botId:string,maxAgeSeconds?:number)=>Promise<Identity>};
 type WorkState=TimesheetState & PartnerState & DocumentState & DepartmentState & SecretaryState & CalendarState & BillingState & OperationsState & EngineeringState & WorkshopState & {costSheets?:Sheet[];cash?:CashState;orderRequests?:{key:string;actor:string;digest:string;orderId:string}[];payments?:{id:string;orderId:string;amount:number;at:string;actorId:string}[]};
 const staffRoles:readonly Role[]=assignableWorkRoles;
 /** Open /work cabinets without Telegram or password login — role is chosen in the UI.
@@ -191,10 +192,12 @@ export async function checkWorkspaces(db:D1Database){
 
 export async function handleWork(req:Request,path:string[],db:D1Database,config:WorkConfig){
  try{
-  const openCabinets=!!config.openCabinets;
+  const localPassword=!!config.preview&&['localhost','127.0.0.1','[::1]'].includes(new URL(req.url).hostname)?config.testAdminPassword:undefined;
+  const openCabinets=!!config.openCabinets&&!localPassword;
   if(openCabinets&&!/^\d{1,16}$/.test(config.ownerId))config={...config,ownerId:'10001'};
   if(config.notifications)config={...config,notifications:{...config.notifications,ownerId:config.ownerId}};
   let route=path.join('/');
+  if(localPassword&&['auth','browser-auth','open-session','sms-auth-start','sms-auth-finish','call-auth-start','call-auth-finish','browser-code'].includes(route))throw new Denied(403,'В тестовой сборке доступен только вход по логину и паролю');
   if(req.method==='GET'&&route==='app-build')return reply({build});
   let recordKey='p1';
   if(req.method==='POST'&&route==='inbox-clock'){
@@ -274,7 +277,7 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
     status.actors=openCabinetActors.map(actor=>({id:actor.id,role:actor.role,name:actor.name,label:roles[actor.role]}));
     return reply({configured:true,...status});
    }
-   if(telegram)return reply({configured:true,...status});
+   if(telegram||localPassword)return reply({configured:true,...status});
    await passwordTables(db);
    const account=await db.prepare('SELECT 1 AS n FROM work_password_accounts LIMIT 1').first();
    return reply({configured:!!account,...status});
@@ -336,7 +339,7 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
   if(req.method==='POST'&&route==='call-auth-start'){const b=await parseBody(req);exact(b,['phone']);return reply(await callStart(db,b.phone,req.headers.get('CF-Connecting-IP')||'unknown',config.sms));}
   if(req.method==='POST'&&route==='call-auth-finish'){const b=await parseBody(req);exact(b,['challenge']);const result=await callFinish(db,b,config.sms);if('pending' in result)return reply(result);if(!('token' in result)||!result.member)throw new Denied(401);const m=result.member,secure=new URL(req.url).protocol==='https:';return Response.json({member:safeMember(m),isOwner:m.telegram_id===config.ownerId&&m.role==='director'},{headers:{...responseHeaders,'Set-Cookie':`${secure?'__Host-p1_app':'p1_app_local'}=${result.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${secure?'; Secure':''}`}});}
   if(req.method==='POST'&&route==='password-auth'){
-   const b=await parseBody(req);exact(b,['login','password']);const result=await loginPassword(db,b,req.headers.get('CF-Connecting-IP')||'unknown',config.ownerId),m=await db.prepare('SELECT * FROM work_members WHERE telegram_id=?').bind(result.telegramId).first<Member>();if(!m||m.status!=='active')throw new Denied(401);const secure=new URL(req.url).protocol==='https:';
+   const b=await parseBody(req);exact(b,['login','password']);const ip=req.headers.get('CF-Connecting-IP')||'unknown',result=localPassword?await loginTestAdmin(db,b,ip,localPassword,config.ownerId):await loginPassword(db,b,ip,config.ownerId),m=await db.prepare('SELECT * FROM work_members WHERE telegram_id=?').bind(result.telegramId).first<Member>();if(!m||m.status!=='active')throw new Denied(401);const secure=new URL(req.url).protocol==='https:';
    return Response.json({member:safeMember(m),isOwner:m.telegram_id===config.ownerId&&m.role==='director'},{headers:{...responseHeaders,'Set-Cookie':`${secure?'__Host-p1_app':'p1_app_local'}=${result.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${passwordSessionSeconds}${secure?'; Secure':''}`}});
   }
   if(req.method==='POST'&&route==='browser-auth'){
@@ -724,6 +727,10 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
   if(req.method==='GET'&&route!=='overview'&&!privateRegisters){
    state.directory=state.directory?.filter(contact=>contact.kind==='driver');
    if(!['installation-work','object-coordination','dispatch-board','calendar'].includes(route)&&path[0]!=='installer-file')state.installerProfiles=[];
+  }
+  if(path[0]==='client-conversation'&&path.length===3){
+   if(!internal||viewing||partnerPreview)throw new Denied();
+   return reply(await clientConversation(req,path[1],path[2],{db,state,actor,staff:activeActors,token:await customerToken(db,config),staffBotId:config.botId,bridgeKey:config.salesBridgeKey,mail:config.corporateMail,party:state.companyParty??presidentParty,companyRevision:state.companyRevision??0,readOnly:openCabinetSession}));
   }
   if(['telegram-chats','telegram-chat','telegram-chat-connect','telegram-chat-assign','telegram-chat-claim','telegram-chat-status','telegram-chat-send'].includes(route)){
    let token=await customerToken(db,config);

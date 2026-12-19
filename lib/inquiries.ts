@@ -35,7 +35,7 @@ function moveInquiry(s: InquiryState, a: Actor, i: Inquiry, b: Record<string,unk
  const stage = b.stage as (typeof inquirySalesStages)[number];
  if (!inquirySalesStages.includes(stage)) throw new Denied(400, 'Выберите этап заявки');
  if (i.orderId) throw new Denied(409, 'Обращение уже переведено в сделку');
- if (inquirySalesStage(i) === stage) return {id:i.id};
+ if (inquirySalesStage(i) === stage && !(stage==="Новая заявка"&&i.status==="Новое"&&!i.salesStage&&!i.takenAt)) return {id:i.id};
  if (b.revision !== i.revision) throw new Denied(409, 'Обращение изменено. Обновите данные.');
  const manager = s.actors.find(actor=>actor.id===i.managerId && actor.active && commercial(actor)) ?? a;
  const candidates = s.actors.filter(actor=>actor.active && canHandleInquiryStage(stage,actor.role));

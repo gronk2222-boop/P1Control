@@ -15,5 +15,7 @@ declare namespace Cloudflare {
     P1_TELEGRAM_OWNER_ID?: string;
     /** Local-dev only. Set to "1" to open /work with a role switcher (see README). */
     P1_OPEN_CABINETS?: string;
+    /** Local development only; never set in deployment. */
+    P1_TEST_ADMIN_PASSWORD?: string;
   }
 }
