@@ -16,4 +16,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: bash erp-core/test-upstream.sh
+      - name: Build, test and start OFBiz
+        run: bash erp-core/test-upstream.sh "$RUNNER_TEMP/p1-ofbiz"
+      - name: Publish OFBiz test reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ofbiz-validation
+          path: |
+            ${{ runner.temp }}/p1-ofbiz/apache-ofbiz-*/build/test-results/
+            ${{ runner.temp }}/p1-ofbiz/apache-ofbiz-*/runtime/logs/test-results/
+            ${{ runner.temp }}/p1-ofbiz/apache-ofbiz-*/runtime/logs/p1-smoke.log
+          if-no-files-found: ignore
+          retention-days: 7
