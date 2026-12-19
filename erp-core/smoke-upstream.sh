@@ -32,8 +32,9 @@ trap 'exit 143' TERM
 
 # OFBiz ships a self-signed certificate for this isolated loopback test.
 for ((attempt = 0; attempt < 120; attempt++)); do
-  if page="$(curl --fail --silent --insecure --max-time 3 "$base/main")" &&
-     [[ "$page" == *'name="USERNAME"'* && "$page" == *'name="PASSWORD"'* ]]; then
+  # The protected route renders its login form with HTTP 401 before authentication.
+  if page="$(curl --silent --insecure --max-time 3 --write-out $'\n%{http_code}' "$base/main")" &&
+     [[ "$page" == *$'\n401' && "$page" == *'name="USERNAME"' && "$page" == *'name="PASSWORD"' ]]; then
     echo "OFBiz Order Manager served its login page over HTTPS"
     exit 0
   fi
