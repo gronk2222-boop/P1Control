@@ -42,7 +42,8 @@ restore run --rm --no-deps -T --entrypoint env backend "P1_RESTORED_ORDER=$order
 import os
 import frappe
 
-frappe.init(site="pilot.localhost", sites_path="sites")
+os.chdir("sites")
+frappe.init(site="pilot.localhost", sites_path=".")
 frappe.connect()
 try:
     order = frappe.get_doc("Sales Order", os.environ["P1_RESTORED_ORDER"])

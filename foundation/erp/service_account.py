@@ -1,9 +1,11 @@
 """Provision the Item adapter account on a disposable site; stdout is a secret."""
+import os
 import secrets
 
 import frappe
 
-frappe.init(site="pilot.localhost", sites_path="sites")
+os.chdir("sites")
+frappe.init(site="pilot.localhost", sites_path=".")
 frappe.connect()
 frappe.set_user("Administrator")
 try:

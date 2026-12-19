@@ -1,6 +1,7 @@
 """Execute against a disposable ERPNext site using its standard document lifecycle."""
 import datetime as dt
 import json
+import os
 import uuid
 
 import frappe
@@ -86,7 +87,8 @@ def run():
     }, default=str))
 
 
-frappe.init(site=SITE, sites_path="sites")
+os.chdir("sites")
+frappe.init(site=SITE, sites_path=".")
 frappe.connect()
 frappe.set_user("Administrator")
 try:
