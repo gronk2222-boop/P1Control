@@ -1017,3 +1017,11 @@ html:has(.p1-profile-dialog[open]),html:has(.p1-profile-dialog[open]) body,html:
 @keyframes p1-auth-enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}@keyframes p1-auth-breathe{from{opacity:.55;scale:.98}to{opacity:1;scale:1.05}}
 @media(max-width:760px){.p1-auth{grid-template-columns:1fr;grid-template-rows:minmax(140px,26dvh) 1fr}.p1-auth-visual{border-right:0;border-bottom:1px solid #ffffff0f}.p1-auth-visual-brand{gap:7px}.p1-auth-visual-brand span{width:56px;height:56px;font-size:28px;border-radius:13px}.p1-auth-visual-brand strong{font-size:15px}.p1-auth-visual-brand small{font-size:9px}.p1-auth-content{padding:24px;gap:22px}.p1-auth-brand{display:none}.p1-auth-formwrap{padding:4px 0 18px}.p1-auth-symbol{display:none}.p1-auth-form input{font-size:16px}}
 @media(prefers-reduced-motion:reduce){.p1-auth *{animation:none!important;transition:none!important}}
+
+/* Sales entry and conversation affordances */
+.p1-app .p1-sale-chat{display:flex;align-items:center;gap:7px;justify-content:flex-start;width:100%;margin:3px 0;padding:9px 10px;border:1px solid #cfe2df;border-radius:9px;background:#edf7f4;color:#146c62;font-size:12px;font-weight:650;cursor:pointer}
+.p1-app .p1-sale-chat svg:last-child{margin-left:auto}
+.p1-app .p1-sale-chat:enabled:hover{background:#dcefe9;border-color:#94c9bc}
+.p1-app .p1-client-message.note{align-self:center;max-width:95%;background:#fff7e6;border-color:#e4d7b6;color:#604c29;border-radius:10px}
+.p1-app .p1-client-message.note small{color:#765e37}
+.p1-app .p1-client-channels button{white-space:nowrap}
