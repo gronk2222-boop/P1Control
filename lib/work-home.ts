@@ -13,6 +13,7 @@ export function roleHome(role:string){
 // Reuse the same decision for routing and module preloading. No CRM data is prefetched.
 export function firstSection(role:string,section:string|null,owner:boolean,partner:boolean){
  const access=workAccessRole(role);
+ if(['sales','deals','Сделки'].includes(section||'')&&!partner&&['director','manager'].includes(access))return 'Сделки';
  if(section==='installers'&&['director','manager','accountant','installer','engineer'].includes(access))return 'Монтажники';
  if(section==='engineering'&&['director','engineer','production'].includes(access))return 'Инженеры';
  if(section==='logistics'&&['logistician','director','manager','engineer','production','installer'].includes(access))return 'Логистика';
