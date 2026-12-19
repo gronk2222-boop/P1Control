@@ -1,0 +1,118 @@
+import os
+from typing import Annotated
+from uuid import UUID, uuid4
+
+import httpx
+import psycopg
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, StringConstraints
+
+from database import connect
+from erpnext import ERPNext
+
+app = FastAPI(title="P1 Foundation")
+WRITERS = {"director", "manager"}
+SESSION_COOKIES = {"__Host-p1_app", "__Host-p1_work", "p1_app_local", "p1_work_local"}
+
+
+class RecordInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
+
+
+def identity(request: Request):
+    url = os.environ["P1_CRM_URL"].rstrip("/")
+    headers = {}
+    if authorization := request.headers.get("authorization"):
+        headers["Authorization"] = authorization
+    cookies = {} if headers else {k: v for k, v in request.cookies.items() if k in SESSION_COOKIES}
+    if cookies:
+        if request.method != "GET" and request.headers.get("origin") != url:
+            raise HTTPException(403, "Invalid session origin")
+    if not headers and not cookies:
+        raise HTTPException(401, "P1Control session required")
+    try:
+        response = httpx.get(url + "/api/work/foundation-session", headers=headers,
+                             cookies=cookies, timeout=5, trust_env=False)
+    except httpx.RequestError as exc:
+        raise HTTPException(503, "P1Control session service unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(response.status_code, "P1Control session rejected")
+    try:
+        response.raise_for_status()
+        actor = response.json()
+        if not isinstance(actor.get("id"), str) or not isinstance(actor.get("role"), str):
+            raise ValueError
+        return actor
+    except (httpx.HTTPError, ValueError, AttributeError) as exc:
+        raise HTTPException(503, "Invalid P1Control session response") from exc
+
+
+Actor = Annotated[dict, Depends(identity)]
+
+
+def require_role(actor, roles, operation, target):
+    if actor["role"] not in roles:
+        with connect() as db:
+            audit(db, actor, operation + ".denied", target)
+        raise HTTPException(403, "Insufficient P1 role")
+
+
+def audit(db, actor, operation, target):
+    db.execute("INSERT INTO action_log (actor, operation, target) VALUES (%s, %s, %s)",
+               (actor["id"], operation, str(target)))
+
+
+@app.exception_handler(psycopg.OperationalError)
+def database_unavailable(_request, _exc):
+    return JSONResponse(status_code=503, content={"detail": "P1 database unavailable"})
+
+
+@app.get("/health")
+def health():
+    with connect() as db:
+        db.execute("SELECT 1 FROM pilot_record LIMIT 1")
+    return {"status": "ok"}
+
+
+@app.post("/records", status_code=201)
+def create_record(record: RecordInput, actor: Actor):
+    record_id = uuid4()
+    require_role(actor, WRITERS, "record.create", record_id)
+    with connect() as db:
+        row = db.execute("INSERT INTO pilot_record (id, label, actor) VALUES (%s, %s, %s) RETURNING *",
+                         (record_id, record.label, actor["id"])).fetchone()
+        audit(db, actor, "record.create", record_id)
+    return row
+
+
+@app.get("/records/{record_id}")
+def get_record(record_id: UUID, actor: Actor):
+    with connect() as db:
+        row = db.execute("SELECT * FROM pilot_record WHERE id = %s AND (actor = %s OR %s)",
+                         (record_id, actor["id"], actor["role"] == "director")).fetchone()
+        if row is None:
+            raise HTTPException(404, "Record not found")
+        audit(db, actor, "record.read", record_id)
+    return row
+
+
+@app.post("/erp/items")
+def create_erp_item(record: RecordInput, actor: Actor,
+                    key: Annotated[UUID, Header(alias="Idempotency-Key")]):
+    require_role(actor, {"director"}, "erp.item.create", key)
+    item_code = "P1-PILOT-" + key.hex
+    with connect() as db:
+        # A transaction-scoped lock serializes retries from different API workers.
+        db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 1))", (str(key),))
+        prior = db.execute("SELECT * FROM erp_item_request WHERE id = %s", (key,)).fetchone()
+        if prior:
+            if prior["actor"] != actor["id"] or prior["label"] != record.label:
+                raise HTTPException(409, "Idempotency key already used")
+            return {"item_code": prior["item_code"]}
+        ERPNext().create_pilot_item(item_code, record.label)
+        db.execute("INSERT INTO erp_item_request VALUES (%s, %s, %s, %s)",
+                   (key, actor["id"], record.label, item_code))
+        audit(db, actor, "erp.item.create", item_code)
+    return {"item_code": item_code}

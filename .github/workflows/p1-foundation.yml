@@ -1,0 +1,61 @@
+name: P1 foundation
+on:
+  push:
+    branches: [erp/foundation]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  crm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: bash scripts/install-pnpm.sh
+      - run: node --test tests/*.test.ts tests/*.test.mjs
+      - run: corepack pnpm build
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: bash scripts/install-pnpm.sh
+      - run: corepack pnpm build
+      - run: python -m pip install -r foundation/api/requirements.txt
+      - name: Start isolated pilot
+        run: |
+          bash foundation/pilot.sh init up -d backend postgres
+          for i in {1..120}; do
+            if curl -fsS -H 'X-Frappe-Site-Name: pilot.localhost' http://127.0.0.1:18090/api/method/frappe.ping; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Run ERPNext transactions
+        run: |
+          bash foundation/pilot.sh exec -T backend bench version
+          bash foundation/pilot.sh exec -T backend env/bin/python - < foundation/erp/scenarios.py | tee erp-scenarios.log
+      - name: Verify CRM login, P1 roles and ERPNext adapter
+        env:
+          P1_PYTHON: python
+          P1_CHECK_ERP: '1'
+        run: bash foundation/check-local.sh | tee foundation-check.log
+      - name: Verify both restores
+        run: |
+          bash foundation/restore-postgres.sh "$(tail -n1 foundation-check.log | jq -er .id)"
+          bash foundation/restore-erp.sh "$(tail -n1 erp-scenarios.log | jq -er .sales_order)"
+      - name: Diagnose failed pilot
+        if: failure()
+        run: |
+          bash foundation/pilot.sh ps -a || true
+          bash foundation/pilot.sh logs --tail=80 site backend postgres || true
+          for log in .wrangler/p1-pilot-*/{crm,api}.log; do
+            if [ -f "$log" ]; then tail -40 "$log"; fi
+          done

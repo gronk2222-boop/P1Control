@@ -432,6 +432,10 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
   // Open-cabinet demo identities never map to CRM owner admin, even if ids were misconfigured.
   const isOwner=!openCabinetSession&&member.telegram_id===config.ownerId&&member.role==='director'&&member.status==='active';
   if(openCabinetSession&&req.method!=='GET'&&!(req.method==='POST'&&route==='knowledge-search'))throw new Denied(403,'Режим просмотра: изменения отключены');
+  if(req.method==='GET'&&route==='foundation-session'){
+   if(!internal||openCabinetSession)throw new Denied(403);
+   return reply({id:actorId(member.telegram_id),role:member.role});
+  }
   const partnerPreview=path[0]==='partner-workspace';
   let partnerName='Феникс';
   if(partnerPreview){
