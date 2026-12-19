@@ -84,13 +84,15 @@ def browser_check(inbound):
                                      args=["--no-sandbox"])
         page = browser.new_page()
         page.goto(crm + "/work?section=sales")
-        page.locator('input[name="login"]').fill(accounts["director"]["login"])
-        page.locator('input[name="password"]').fill(accounts["director"]["password"])
+        page.get_by_label("Логин или почта", exact=True).fill(accounts["director"]["login"])
+        page.get_by_label("Пароль", exact=True).fill(accounts["director"]["password"])
         page.get_by_role("button", name="Войти", exact=True).click()
         board = page.get_by_role("region", name="Этапы воронки продаж")
         board.wait_for(timeout=20000)
         board.get_by_role("button", name="Чат с клиентом · Pilot Telegram buyer", exact=True).click()
         page.get_by_role("log", name="История переписки").get_by_text(inbound, exact=True).wait_for(timeout=15000)
+        if screenshot := os.environ.get("P1_CRM_SCREENSHOT"):
+            page.screenshot(path=screenshot)
         browser.close()
 
 
