@@ -2,7 +2,7 @@ import {inquirySalesStage,phoneKey,type InquiryRow} from './inquiries-shared.ts'
 import {salesStages,moscowDay,type SalesStage,type WorkTask} from './workflow-shared.ts';
 
 export type SalesOrder={id:string;title:string;client?:string;phone?:string;source?:string;managerId?:string;managerName:string;salesStage?:SalesStage;quote?:number;contract?:number;revision:number;priority?:'normal'|'high'};
-export type SalesCard={key:string;kind:'inquiry'|'order';id:string;stage:SalesStage;client:string;title:string;phone:string;source:string;managerId:string;managerName:string;amount:number;next:string;due:string;closed:boolean;status:string;priority:boolean;stageAssignee?:string};
+export type SalesCard={key:string;kind:'inquiry'|'order';id:string;stage:SalesStage;client:string;title:string;phone:string;source:string;managerId:string;managerName:string;amount:number;next:string;due:string;closed:boolean;status:string;priority:boolean;stageAssignee?:string;inbox?:boolean;lastMessage?:string;createdAt?:string};
 export type SalesFilter={query:string;manager:string;attention:string;actorId:string};
 export function salesCards(orders:SalesOrder[],inquiries:InquiryRow[],tasks:WorkTask[]):SalesCard[]{
  const linked = new Map(inquiries.filter(i=>i.orderId).map(i=>[i.orderId,i]));
@@ -15,7 +15,7 @@ export function salesCards(orders:SalesOrder[],inquiries:InquiryRow[],tasks:Work
   return {key:'inquiry:'+i.id,kind:'inquiry',id:i.id,stage,client:i.client,title:i.subject,phone:i.phone,source:i.source,
    managerId:i.managerId,managerName:i.managerName,amount:0,next:task?.title||(i.callback?'Перезвонить':'Назначить следующий контакт'),
    due:task?.due||i.callback,closed:stage==='Отказ',status:i.status==='Новое'&&!!i.takenBy&&i.takenBy===i.managerId?'В работе':i.status,
-   priority:false,stageAssignee:task?.assigneeName};
+   priority:false,inbox:stage===salesStages[0]&&i.status==="Новое"&&!i.salesStage&&!i.takenAt,lastMessage:[...i.history].reverse().find(e=>e.mail||e.social)?.text,createdAt:i.createdAt,stageAssignee:task?.assigneeName};
  });
  const deals:SalesCard[]=orders.map(o=>{
   const task=tasks.filter(t=>t.orderId===o.id&&t.status==='open').sort((a,b)=>Date.parse(a.due)-Date.parse(b.due))[0],
