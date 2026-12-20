@@ -1,0 +1,52 @@
+name: P1 partner demo
+on:
+  push:
+    branches: [erp/partner-demo]
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r foundation/requirements-crm-test.txt
+      - run: python -m playwright install --with-deps chromium
+      - name: Launch from clean checkout and run browser acceptance
+        env:
+          P1_PARTNER_SCREENSHOTS: screenshots
+        run: |
+          bash foundation/run-partner-demo.sh > demo-launch.log 2>&1 &
+          launcher=$!
+          trap 'kill -TERM "$launcher" 2>/dev/null || true' EXIT
+          for _ in {1..120}; do
+            if ! kill -0 "$launcher" 2>/dev/null; then cat demo-launch.log; exit 1; fi
+            if grep -q '^Адрес:' demo-launch.log; then break; fi
+            sleep 2
+          done
+          grep -q '^Адрес:' demo-launch.log
+          python foundation/check-partner-demo.py
+      - name: Run existing CRM and demo regression tests
+        run: node --test tests/*.test.ts tests/*.test.mjs
+      - name: Upload synthetic screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: partner-demo-screenshots
+          path: screenshots/
+          if-no-files-found: ignore
+      - name: Diagnose failed demo
+        if: failure()
+        run: |
+          tail -80 demo-launch.log || true
+          tail -80 .wrangler/p1-pilot-partner-demo/server.log || true

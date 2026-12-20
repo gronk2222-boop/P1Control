@@ -999,8 +999,8 @@ html:has(.p1-profile-dialog[open]),html:has(.p1-profile-dialog[open]) body,html:
 }
 
 /* P1 Control — standalone password login. */
-.p1-auth{min-height:100vh;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);background:#101820;color:#f1f5f6;font-family:var(--p1-font,Inter,"Segoe UI",sans-serif)}
-.p1-auth-visual{position:relative;display:grid;place-items:center;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 60% 48%,#134f52 0%,#153840 25%,#101e2b 59%,#0a1119 100%);min-height:100%;border-right:1px solid #ffffff0f}
+main.p1-auth{margin:0;width:100%;padding:0;min-height:100vh;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);background:#101820;color:#f1f5f6;font-family:var(--p1-font,Inter,"Segoe UI",sans-serif)}
+body:has(main.p1-auth){background:#101820}.p1-auth-visual{position:relative;display:grid;place-items:center;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 60% 48%,#134f52 0%,#153840 25%,#101e2b 59%,#0a1119 100%);min-height:100%;border-right:1px solid #ffffff0f}
 .p1-auth-visual:before{content:"";position:absolute;inset:0;background:radial-gradient(circle,#9cded952 1px,transparent 1.8px) 0 0/14px 14px;mask-image:radial-gradient(ellipse at 53% 44%,#000 0%,transparent 72%);opacity:.48;z-index:-1}
 .p1-auth-grid{position:absolute;inset:-70%;background:repeating-linear-gradient(90deg,transparent 0 39px,#8db3ba0b 40px),repeating-linear-gradient(0deg,transparent 0 39px,#8db3ba0b 40px);transform:rotate(-25deg);z-index:-1}
 .p1-auth-orbit{position:absolute;width:135%;height:44%;border:1px solid #85d9d847;border-radius:50%;box-shadow:0 0 55px #4cdac51f,inset 0 0 55px #4cdac519;transform:rotate(-30deg);z-index:-1;animation:p1-auth-breathe 12s ease-in-out infinite alternate}

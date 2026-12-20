@@ -69,6 +69,7 @@ import {verifyTelegramPublicData,TelegramIdentityError} from './telegram.ts';
 import {customerContact,executeWorkflow,workflowProjection,firstTask} from './workflow.ts';
 import {executeInquiry,inquiryProjection} from './inquiries.ts';
 import {clientConversation} from './client-conversation.ts';
+import {partnerDemo} from './partner-demo.ts';
 import {crmStore,type CrmStore} from './crm-store.ts';
 import {objectCosts,sourceKeys,saveSheet,type Sources,type Sheet} from './object-costs.ts';
 import {cashCalendar,saveCash,type CashState} from "./cash-calendar.ts";
@@ -78,7 +79,7 @@ import {mergeAttendanceImport,saveAttendance,timesheetOverview,type TimesheetSta
 import {assignableWorkRoles,canRequestWorkRole,isRequestableWorkRole,workAccessRole,staffRoleRequesters} from './work-roles.ts';
 type Member={telegram_id:string;name:string;username:string;role:string;status:string;joined_at:number;requested_role?:string|null};
 type Identity={telegramId:string;name:string;username:string;authDate:number;replayKey:string};
-export type WorkConfig={crmStore?:CrmStore;attendanceImport?:string;workshopRoster?:string;salesBridgeKey?:string;telegramChatToken?:string;sms?:SmsRuntime;corporateMail?:CorporateMailRuntime;botId:string;ownerId:string;knowledge?:KnowledgeRuntime;accountingFiles?:InstallerFileRuntime;installerFiles?:InstallerFileRuntime;notifications?:NotificationRuntime;preview?:boolean;testAdminPassword?:string;/** Local-dev only: enable /work role switcher without Telegram login. Set via P1_OPEN_CABINETS=1. */openCabinets?:boolean;teamReview?:boolean;verify?:(raw:string,botId:string,maxAgeSeconds?:number)=>Promise<Identity>};
+export type WorkConfig={partnerDemo?:boolean;crmStore?:CrmStore;attendanceImport?:string;workshopRoster?:string;salesBridgeKey?:string;telegramChatToken?:string;sms?:SmsRuntime;corporateMail?:CorporateMailRuntime;botId:string;ownerId:string;knowledge?:KnowledgeRuntime;accountingFiles?:InstallerFileRuntime;installerFiles?:InstallerFileRuntime;notifications?:NotificationRuntime;preview?:boolean;testAdminPassword?:string;/** Local-dev only: enable /work role switcher without Telegram login. Set via P1_OPEN_CABINETS=1. */openCabinets?:boolean;teamReview?:boolean;verify?:(raw:string,botId:string,maxAgeSeconds?:number)=>Promise<Identity>};
 type WorkState=TimesheetState & PartnerState & DocumentState & DepartmentState & SecretaryState & CalendarState & BillingState & OperationsState & EngineeringState & WorkshopState & {costSheets?:Sheet[];cash?:CashState;orderRequests?:{key:string;actor:string;digest:string;orderId:string}[];payments?:{id:string;orderId:string;amount:number;at:string;actorId:string}[]};
 const staffRoles:readonly Role[]=assignableWorkRoles;
 /** Open /work cabinets without Telegram or password login — role is chosen in the UI.
@@ -744,6 +745,10 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
    state.directory=state.directory?.filter(contact=>contact.kind==='driver');
    if(!['installation-work','object-coordination','dispatch-board','calendar'].includes(route)&&path[0]!=='installer-file')state.installerProfiles=[];
   }
+  if(route==='partner-demo'){
+   if(!config.partnerDemo||!internal||viewing||partnerPreview||openCabinetSession||!['director','manager'].includes(actor.role))throw new Denied(403);
+   return reply(await partnerDemo(req,db,actor,state));
+  }
   if(path[0]==='client-conversation'&&path.length===3){
    if(!internal||viewing||partnerPreview)throw new Denied();
    return reply(await clientConversation(req,path[1],path[2],{db,state,actor,staff:activeActors,token:await customerToken(db,config),staffBotId:config.botId,bridgeKey:config.salesBridgeKey,mail:config.corporateMail,party:state.companyParty??presidentParty,companyRevision:state.companyRevision??0,readOnly:openCabinetSession,crm}));
@@ -1286,7 +1291,8 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
    if(updates)return reply({actor:{id:actor.id,role:actor.role},inquiries:inquiryProjection(state,actor),salesVersion});
    const result={...dashboard(state,actor,activeActors),pendingWorkshopReceipts:pendingWorkshopReceipts(),
     ...(startup?{syncSales:!crm&&!!config.salesBridgeKey,salesVersion}:{}),
-    ...(sales&&crm?{crmLive:true,salesVersion}:{})};
+    ...(sales&&crm?{crmLive:true,salesVersion}:{}),
+    ...(sales&&config.partnerDemo&&!openCabinetSession?{partnerDemo:true}:{})};
    if(!partnerPreview&&['director','accountant','manager','production'].includes(actor.role)){
     const files=await packFiles(result.orders.map(item=>String(item.id)));
     for(const item of result.orders){const order=getOrder(state,actor,String(item.id));item.missingPack=(await packStatus(order,files)).missing.filter(label=>label!=='Акт выполненных работ');}
