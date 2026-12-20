@@ -1,4 +1,6 @@
+import json
 import os
+from pathlib import Path
 from decimal import Decimal
 from typing import Annotated
 from uuid import UUID, uuid4
@@ -179,3 +181,26 @@ def get_procurement_spec(deal_id: str, spec_id: UUID, actor: Actor):
         if row is None:
             raise HTTPException(404, "Approved specification not found")
         return row
+
+
+@app.get("/procurement/pilot/latest")
+def procurement_pilot_latest(actor: Actor):
+    require_role(actor, {"director"}, "procurement.pilot.read", "latest")
+    evidence_file = os.environ.get("P1_PROCUREMENT_EVIDENCE_FILE")
+    if not evidence_file:
+        raise HTTPException(503, "Procurement pilot is disabled")
+    try:
+        evidence = json.loads(Path(evidence_file).read_text())
+        key = UUID(evidence["specification_id"])
+        deal = evidence["crm_order_id"]
+        result = evidence["erpnext"]
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        raise HTTPException(404, "Verified procurement demo is not available") from exc
+    if result.get("deal_ref") != f"P1-PROC-PILOT-{key.hex}:{deal}":
+        raise HTTPException(409, "ERPNext result does not match the CRM order")
+    with connect() as db:
+        row = db.execute("SELECT id, deal_id, items FROM procurement_specification WHERE id=%s AND deal_id=%s",
+                         (key, deal)).fetchone()
+        if not row:
+            raise HTTPException(404, "Approved specification not found")
+    return {"mode": "synthetic-pilot", "specification": row, "erpnext": result}

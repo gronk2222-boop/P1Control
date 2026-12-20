@@ -66,6 +66,7 @@ function CalculatorPlaceholder(){
 }
 const WorkInquiries=deferredSection(()=>import('../../components/work-inquiries'));
 const WorkDirectory=deferredSection(async()=>({default:(await import('../../components/work-operations')).WorkDirectory}));
+const WorkProcurementPilot=deferredSection(()=>import('../../components/work-procurement-pilot'));
 const WorkStock=deferredSection(async()=>({default:(await import('../../components/work-operations')).WorkStock}));
 const WorkEquipment=deferredSection(async()=>({default:(await import('../../components/work-operations')).WorkEquipment}));
 const WorkCoating=deferredSection(async()=>({default:(await import('../../components/work-operations')).WorkCoating}));
@@ -725,6 +726,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  {tab==='Покупатели'&&supplierAccess&&<WorkProcurementSuppliers key={'buyers:'+role+':'+viewMember} register="buyer" request={request} readOnly={!!viewRole}/>}
  {tab==='Поставщики'&&supplierAccess&&<WorkProcurementSuppliers key={'suppliers:'+role+':'+viewMember} request={request} readOnly={!!viewRole}/>}
  {tab==='Справочники'&&directoryAccess&&<WorkDirectory key={role+':'+viewMember} request={request} readOnly={!!viewRole}/>}
+ {tab==='Склад'&&stockAccess&&role==='director'&&!viewRole&&!external&&<WorkProcurementPilot/>}
  {tab==='Склад'&&stockAccess&&<WorkStock key={role+':'+viewMember} request={request} readOnly={!!viewRole} orders={orders} actorId={data.actor.id}/>}
  {tab==='Сотрудники'&&['director','accountant'].includes(role)&&<section className="p1-panel p1-ops-panel"><h2>Сотрудники компании</h2><div className="p1-ops-grid">{data.staff.map(member=><article className="p1-ops-card" key={member.id}><h3>{member.name}</h3><p>{labels[member.role]}</p></article>)}</div></section>}
  {tab==='Бухгалтерия'&&accountingAccess&&<><button className="p1-secondary" onClick={()=>go('Табель сотрудников')}>Табель сотрудников</button><button className="p1-secondary" onClick={()=>go('Счета бригад')}>Счета монтажных бригад</button><WorkAccounting key={role+':'+viewMember} request={request} onChange={refresh} readOnly={!!viewRole}/></>}
