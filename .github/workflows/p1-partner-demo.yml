@@ -40,8 +40,8 @@ jobs:
           python foundation/check-partner-demo.py
       - name: Launch previous version, migrate its saved state, and restart
         run: |
-          old="$RUNNER_TEMP/p1-partner-v1"
-          git worktree add --detach "$old" 6ef5114b13ad7cb2fd8bd7d3cce37a5ac59ff6cd
+          old="$RUNNER_TEMP/p1-partner-previous"
+          git worktree add --detach "$old" 68e9ca03280a35c527493f3a29a2b23269b424c7
           ln -s "$PWD/node_modules" "$old/node_modules"
           ln -s "$PWD/dist" "$old/dist"
           launcher=
@@ -70,7 +70,7 @@ jobs:
           mv "$old/.wrangler/p1-pilot-partner-demo" .wrangler/
           test -f .wrangler/p1-pilot-partner-demo/.seeded
           launch "$PWD" migrated-demo.log
-          P1_PARTNER_RESTART_ONLY=1 python foundation/check-partner-demo.py
+          P1_PARTNER_UPLOAD_ON_UPGRADE=1 P1_PARTNER_RESTART_ONLY=1 python foundation/check-partner-demo.py
           stop
           launch "$PWD" restarted-demo.log
           P1_PARTNER_RESTART_ONLY=1 python foundation/check-partner-demo.py

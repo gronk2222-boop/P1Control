@@ -1,4 +1,5 @@
 """Browser acceptance for the ordinary local P1Control launcher."""
+import base64
 import os
 import re
 from pathlib import Path
@@ -11,6 +12,8 @@ order = "ДЕМО-001"
 project = "Панорамное остекление"
 client = "ДЕМО · Сосновый квартал"
 restart_only = os.environ.get("P1_PARTNER_RESTART_ONLY") == "1"
+allow_upload = not restart_only or os.environ.get("P1_PARTNER_UPLOAD_ON_UPGRADE") == "1"
+photo_name = "demo-object-e2e.jpg"
 if screens:
     Path(screens).mkdir(parents=True, exist_ok=True)
 
@@ -71,17 +74,121 @@ def sales_case(page):
     return case
 
 
+def login_previews(page):
+    events = []
+    page.on("request", lambda request: events.append((request.method, request.url)))
+    page.get_by_role("button", name="Регистрация", exact=True).click()
+    expect(page.get_by_role("heading", name="Регистрация", exact=True)).to_be_visible()
+    page.get_by_label("Имя", exact=True).fill("Анна Демо")
+    page.get_by_label("Почта", exact=True).fill("demo@example.invalid")
+    page.get_by_label("Учебный пароль", exact=True).fill("unused-demo-password")
+    shot(page, "09-registration-preview")
+    page.get_by_role("button", name="Проверить регистрацию").click()
+    expect(page.get_by_role("status")).to_contain_text("Учётная запись не создана")
+    for provider in ("Google", "Яндекс"):
+        page.get_by_role("button", name="Войти через " + provider, exact=True).click()
+        expect(page.get_by_role("status")).to_contain_text(provider + " · учебный предпросмотр")
+    assert all(method == "GET" and url.startswith(base + "/") for method, url in events), events
+    assert page.request.get(base + "/api/work/me").status == 401
+
+
+def open_object(page):
+    page.get_by_role("navigation", name="Навигация по CRM").get_by_role("button", name="Объекты", exact=True).click()
+    page.get_by_role("button", name=project, exact=False).filter(has_text=order).first.click()
+    card = page.get_by_role("region", name="Карточка объекта " + order)
+    expect(card).to_be_visible()
+    expect(card).to_contain_text("Условный адрес")
+    expect(card).to_contain_text("монтажная бригада на выезде")
+    expect(page.get_by_role("log", name="История переписки")).to_have_count(0)
+    expect(page.get_by_role("region", name=f"Документы заказа {order}")).to_have_count(0)
+    return card
+
+
+def check_object(page, can_seed):
+    card = open_object(page)
+    frame = card.locator("iframe")
+    expect(frame).to_have_attribute("src", re.compile(r"^https://yandex\.ru/map-widget/v1/\?"))
+    expect(frame).to_have_attribute("referrerpolicy", "no-referrer")
+    assert "37.6039%2C55.7300%2Cpm2rdm" in frame.get_attribute("src")
+    assert "Панорамное" not in frame.get_attribute("src")
+    card.get_by_role("button", name="Локальная схема", exact=True).click()
+    local = card.get_by_role("region", name="Интерактивная локальная схема")
+    expect(local.get_by_role("img", name="Учебная метка объекта ДЕМО-001")).to_be_visible()
+    sheet = local.locator(".p1-object-atlas-sheet")
+    transform = sheet.evaluate("(el) => el.style.transform")
+    card.get_by_role("button", name="Приблизить карту").click()
+    assert sheet.evaluate("(el) => el.style.transform") != transform
+    transform = sheet.evaluate("(el) => el.style.transform")
+    pane = local.bounding_box()
+    x, y = pane["x"]+85, pane["y"]+85
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x+55, y+33, steps=4)
+    page.mouse.up()
+    assert sheet.evaluate("(el) => el.style.transform") != transform
+    assert (card.get_by_role("link", name="Открыть в Яндекс Картах")
+            .get_attribute("href").startswith("https://yandex.ru/maps/?"))
+    gallery = card.get_by_role("region", name="Фотографии объекта")
+    api = base + "/api/work/demo-object-photos/" + order
+    existing = page.request.get(api).json()
+    saved = next((photo for photo in existing if photo["name"] == photo_name), None)
+    if saved is None and can_seed:
+        raw = page.evaluate("""() => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 480; canvas.height = 280;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#b7d4d8'; ctx.fillRect(0, 0, 480, 280);
+          ctx.fillStyle = '#385260'; ctx.fillRect(65, 36, 350, 190);
+          ctx.fillStyle = '#b6dadd'; ctx.fillRect(74, 45, 332, 172);
+          ctx.fillStyle = '#385260'; ctx.fillRect(230, 40, 14, 180);
+          return canvas.toDataURL('image/png').split(',')[1];
+        }""")
+        gallery.get_by_label("Выбрать фото объекта").set_input_files({
+            "name": "demo-object-e2e.png", "mimeType": "image/png", "buffer": base64.b64decode(raw),
+        })
+        expect(gallery.get_by_role("img", name="Предпросмотр нового фото")).to_be_visible()
+        gallery.get_by_role("button", name="Загрузить фото", exact=True).click()
+        expect(gallery.get_by_role("status")).to_contain_text("Фото сохранено")
+        saved = next(photo for photo in page.request.get(api).json() if photo["name"] == photo_name)
+    assert saved is not None, "Saved photo must survive reload or restart"
+    photo = gallery.get_by_role("img", name=photo_name)
+    expect(photo).to_be_visible()
+    expect(photo).to_have_js_property("complete", True)
+    assert photo.evaluate("(el) => el.naturalWidth") > 0
+    assert page.request.get(api + "/" + saved["id"]).headers["content-type"] == "image/jpeg"
+    wrong = base + "/api/work/demo-object-photos/P1-SYNTHETIC"
+    assert page.request.get(wrong).status == 404
+    assert page.request.get(wrong + "/" + saved["id"]).status == 404
+    assert page.request.post(api, headers={
+        "Origin": base, "X-P1-View-Role": "engineer", "X-P1-View-Member": "90002",
+    }, multipart={"file": {"name": "bad.jpg", "mimeType": "image/jpeg", "buffer": b"not an image"}}).status == 403
+    assert page.request.post(api, headers={"Origin": "https://example.invalid"}, multipart={
+        "file": {"name": "bad.jpg", "mimeType": "image/jpeg", "buffer": b"not an image"},
+    }).status == 403
+    assert page.request.post(api, headers={"Origin": base}, multipart={
+        "file": {"name": "bad.jpg", "mimeType": "image/jpeg", "buffer": b"not an image"},
+    }).status == 415
+    return card
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get("P1_CHROMIUM"),
                                  args=["--no-sandbox"])
     page = browser.new_page(viewport={"width": 1440, "height": 1000}, reduced_motion="reduce")
     page.set_default_timeout(12000)
+    # Test the application's frame contract deterministically. The real provider
+    # is also checked separately in a browser with network access.
+    page.route("https://yandex.ru/map-widget/**", lambda route: route.fulfill(
+        content_type="text/html", body='<!doctype html><title>Map preview fixture</title>',
+    ))
     assert page.request.get(base + "/api/work/overview").status == 401
+    assert page.request.get(base + "/api/work/demo-object-photos/" + order).status == 401
     page.goto(base + "/work?section=sales")
     auth = page.locator("main.p1-auth")
     expect(auth).to_be_visible()
     assert abs(auth.bounding_box()["x"]) < 1 and auth.bounding_box()["width"] == 1440
     shot(page, "01-login-desktop")
+    login_previews(page)
 
     for width in (320, 390, 688):
         mobile = browser.new_page(viewport={"width": width, "height": 844}, reduced_motion="reduce")
@@ -94,6 +201,7 @@ with sync_playwright() as pw:
         assert mobile.locator(".p1-auth-orbit-a").evaluate("(el) => getComputedStyle(el).animationName") == "none"
         if width == 390:
             shot(mobile, "02-login-mobile")
+            login_previews(mobile)
             mobile.get_by_role("button", name="Включить тёмную тему").click()
             expect(mobile.locator("html")).to_have_attribute("data-p1-theme", "dark")
             mobile.get_by_role("button", name="Включить светлую тему").click()
@@ -105,9 +213,11 @@ with sync_playwright() as pw:
     animated.goto(base + "/work?section=sales")
     visual = animated.locator(".p1-auth-visual")
     expect(animated.get_by_label("Логин или почта")).to_be_enabled()
-    visual.hover(position={"x": 40, "y": 60})
-    expect(visual).to_have_attribute("style", re.compile(r"--p1-auth-x:"))
-    assert visual.locator(".p1-auth-orbit-a").evaluate("(el) => getComputedStyle(el).animationName") == "p1-auth-breathe"
+    orbit = visual.locator(".p1-auth-orbit-a")
+    assert orbit.evaluate("(el) => getComputedStyle(el).animationIterationCount") == "infinite"
+    transform = orbit.evaluate("(el) => getComputedStyle(el).transform")
+    # No pointer movement is necessary for the new animation.
+    animated.wait_for_function("(matrix) => getComputedStyle(document.querySelector('.p1-auth-orbit-a')).transform !== matrix", arg=transform)
     animated.close()
 
     login(page)
@@ -117,10 +227,28 @@ with sync_playwright() as pw:
     shot(page, "03-sales-deal-chat")
     page.keyboard.press("Escape")
     expect(page.get_by_role("log", name="История переписки")).to_have_count(0)
-    nav.get_by_role("button", name="Объекты", exact=True).click()
-    page.get_by_role("button", name=project, exact=False).filter(has_text=order).first.click()
-    dossier(page)
-    page.keyboard.press("Escape")
+    card = check_object(page, can_seed=allow_upload)
+    shot(page, "10-object-map-and-photo")
+    if not restart_only:
+        for width in (688, 390):
+            page.set_viewport_size({"width": width, "height": 900})
+            assert_no_overflow(page)
+        assert page.locator(".p1-topbar").bounding_box()["height"] < 100
+        shot(page, "11-object-mobile")
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        card.get_by_role("button", name="Заказ и документы").click()
+        expect(page.get_by_role("log", name="История переписки")).to_be_visible()
+        expect(dossier(page)).to_contain_text("Первичный расчёт")
+        page.keyboard.press("Escape")
+        page.reload()
+        card = open_object(page)
+        expect(card.get_by_role("img", name=photo_name)).to_be_visible()
+    card.get_by_role("button", name="К объектам", exact=True).click()
+    if not restart_only:
+        page.get_by_role("button", name="Synthetic migrated order", exact=False).filter(has_text="P1-SYNTHETIC").first.click()
+        expect(page.get_by_role("dialog", name="Synthetic migrated order")).to_be_visible()
+        expect(page.get_by_role("img", name=photo_name)).to_have_count(0)
+        page.keyboard.press("Escape")
 
     cabinet(page, "Бухгалтерия")
     expect(page.get_by_role("heading", name="Бухгалтерия по объектам")).to_be_visible()
@@ -128,7 +256,7 @@ with sync_playwright() as pw:
     accounting = dossier(page)
     expect(accounting.get_by_role("button", name="Счёт-фактура клиента", exact=False)).to_have_count(1)
     if restart_only:
-        print("Restart preserved one linked CRM case, its chat and one client invoice.")
+        print("Restart preserved photo, linked CRM case, chat and one client invoice.")
         browser.close()
         raise SystemExit(0)
 
@@ -240,4 +368,4 @@ with sync_playwright() as pw:
     assert page.request.post(base + "/api/work/client-conversation/order/" + order,
                              data={"channel": "note", "text": "Test"}, headers={"Origin": base}).status == 403
     browser.close()
-    print("Partner demo: CRM, native cabinets, complete document set, warehouse, theme, widths, chat, 1C and calculator OK.")
+    print("Partner demo: animated login, local auth previews, object map and isolated photo, CRM, native cabinets, documents, theme, 1C and calculator OK.")

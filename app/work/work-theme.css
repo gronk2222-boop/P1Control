@@ -64,6 +64,15 @@
 .p1-auth-orbit-b{translate:calc(var(--p1-auth-x,0px) * -.5) calc(var(--p1-auth-y,0px) * -.7)}
 .p1-auth-grid{translate:calc(var(--p1-auth-x,0px) * .32) calc(var(--p1-auth-y,0px) * .32);transition:translate 850ms ease-out}
 @media (prefers-reduced-motion:reduce){.p1-auth :is(.p1-auth-orbit,.p1-auth-grid){translate:none}}
+@media (max-width:540px){
+ .p1-app .p1-topbar{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  grid-template-areas:"menu . account" "location location location";row-gap:5px;
+ }
+ .p1-app .p1-topbar>.p1-menu-toggle{grid-area:menu}
+ .p1-app .p1-topbar>div{grid-area:account;justify-self:end}
+ .p1-app .p1-topbar>span{grid-area:location;flex-wrap:wrap;justify-content:flex-start;padding-bottom:3px}
+}
 @media (max-width:480px){
  .p1-app .p1-topbar .p1-account-toggle>span:nth-child(2){white-space:normal;overflow-wrap:anywhere}
  .p1-app .p1-topbar>span{font-size:11px;gap:4px}

@@ -31,6 +31,7 @@ import {clientTypes,contactChannels,type ClientType,salesStages,executionStages,
 import {deferredSection} from '../../components/deferred-section';
 import './work.css';
 import './work-theme.css';
+import './work-partner-object.css';
 
 const DirectorCenter=deferredSection(()=>import("../../components/director-center"));
 const CompanyDirectory=deferredSection(async()=>({default:(await import('../../components/work-company-directory')).CompanyDirectory}));
@@ -61,6 +62,7 @@ const WorkClientConversation=deferredSection(()=>import('../../components/work-c
 
 const WorkOnecDemo=deferredSection(()=>import('../../components/work-onec-demo'));
 const WorkPartnerCase=deferredSection(async()=>({default:(await import('../../components/work-partner-case')).WorkPartnerCase}));
+const WorkPartnerObject=deferredSection(()=>import('../../components/work-partner-object'));
 function CalculatorPlaceholder(){
  const [attempted,setAttempted]=useState(false);
  return <section className="p1-panel">
@@ -147,6 +149,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  const [clientSegment,setClientSegment]=useState<ClientType|'all'>('all');
  const [directory,setDirectory]=useState<{initialKey?:string;title:string;rows:DirectoryRow[]}|null>(null);
  const [menuOpen,setMenuOpen]=useState(false);
+ const [demoLogin,setDemoLogin]=useState(false);
  const [accountOpen,setAccountOpen]=useState(false);
  const [sectionQuery,setSectionQuery]=useState('');
  const viewMode=useRef<{role:ViewRole;member:string}>({role:'',member:''}),loadVersion=useRef(0);
@@ -388,8 +391,9 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
    if(account&&(account==='signed-out'||/^tg-\d{1,16}$/.test(account)))manualAccount.current=account;
   }catch{}
   if(partner){await refresh();return}
-  const settings=await request<{configured:boolean;preview:boolean;openCabinets?:boolean;actors?:OpenActor[];phoneReady?:boolean}>('status?login=1').catch(()=>null);
+  const settings=await request<{configured:boolean;preview:boolean;openCabinets?:boolean;actors?:OpenActor[];phoneReady?:boolean;partnerDemo?:boolean}>('status?login=1').catch(()=>null);
   if(settings){
+   setDemoLogin(settings.partnerDemo===true);
    setConfigured(settings.configured||!!settings.openCabinets);
    if(settings.openCabinets){
     setOpenCabinets(true);
@@ -497,8 +501,9 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  const stageOptions=effectivePipeline==='sales'?salesStages:role==='engineer'?executionStages.filter(s=>s!=='Не запущено'):executionStages;
  const salesScreen=tab==='Сделки'&&commercial&&effectivePipeline==='sales';
  const showWorkShortcuts=tab==='Сегодня'||(role==='manager'&&tab==='Сделки');
- const title=tab==='Договоры'?'Юридический отдел':tab==='Ещё'?'Все разделы':tab==='Материалы'?'Материалы и закупки':tab==='Цех'?'Сотрудники цеха':tab==='Сделки'?(commercial?(salesScreen?'Продажи':'Исполнение'):'Объекты'):tab;
- const modalActive=accountOpen||inquiryModal||!!(order||editor||quick||taskComposer||completing||rescheduling);
+ const objectDossier=tab==='Сделки'&&!salesScreen&&order&&order.id===data?.partnerCase?.id?data.partnerCase:undefined;
+ const title=objectDossier?'Объекты':tab==='Договоры'?'Юридический отдел':tab==='Ещё'?'Все разделы':tab==='Материалы'?'Материалы и закупки':tab==='Цех'?'Сотрудники цеха':tab==='Сделки'?(commercial?(salesScreen?'Продажи':'Исполнение'):'Объекты'):tab;
+ const modalActive=accountOpen||inquiryModal||!!(order&&!objectDossier||editor||quick||taskComposer||completing||rescheduling);
  const navigationHistory=useWorkHistory({
   scope:me?.member.status==='active'&&data&&!loading?[partner?.id,me.member.id,me.member.role,viewRole,viewMember].join(':'):null,
   routeKey:[tab,selected??'',editor??'',quick,taskComposer,completing?.id??'',rescheduling?.id??''].join('|'),
@@ -645,7 +650,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
   {canChooseRole&&me.member.requestedRole&&<button className="p1-link" type="button" disabled={busy} onClick={()=>void submitRoleRequest(null)}>Отозвать запрос роли</button>}
  </form>;
  const navigation=<>{canChooseRole&&<button onClick={openAccount}><Users size={19}/>Рабочая роль</button>}{sectionButtons()}{['director','manager','engineer'].includes(role)&&<a className="p1-knowledge-nav" href="https://proizvodstvo1.online/knowledge/" target="_blank" rel="noopener noreferrer">Институт СПК</a>}</>;
- if(!me&&!openCabinets&&!partner)return <WorkLogin loading={loading} error={error} onLogin={passwordSignIn}/>;
+ if(!me&&!openCabinets&&!partner)return <WorkLogin loading={loading} demo={demoLogin} error={error} onLogin={passwordSignIn}/>;
  if(fullPartner&&!partner)return <Workspace key={fullPartner.id} partner={fullPartner} onExit={()=>setFullPartner(null)}/>;
  if(tab==='Кабинет Феникса'&&ownerControls&&me?.member.status==='active')return <main className="p1-app phoenix-workspace"><button className="p1-primary" onClick={()=>setFullPartner({id:'phoenix',name:'Феникс'})}>Открыть рабочий кабинет руководителя Феникса</button><WorkPartnerPilot request={request} onExit={()=>go('Партнёры по России')}/></main>;
  return <div className={'p1-app'+(salesScreen&&me?.member.status==='active'?' p1-sales-workspace':'')+(role==='manager'?' p1-is-manager':'')}>
@@ -665,13 +670,13 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  </nav>}
  {me?.isOwner&&me.member.status==='active'&&(tab==='Сегодня'||tab==='Команда'||!!viewRole)&&<WorkRoleView role={viewRole} member={viewMember} members={team} busy={busy} onChange={switchView}/>}
 
- {me?.member.status==='active'&&<header className={'p1-heading'+(showWorkShortcuts?' p1-work-shortcut-heading':'')}><div><div className="p1-eyebrow">{tab==='Сегодня'?new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long',timeZone:'Europe/Moscow'}):''}</div><h1>{me?.member.status==='active'?title:'Ваш рабочий кабинет'}</h1><p>{tab==='Сегодня'?'Задачи, сроки и быстрые действия.':tab==='Сделки'?(commercial?'Клиенты, этапы и следующие действия.':'Объекты в исполнении, адреса и рабочие документы.'):tab==='Задачи'?'Договорённости с исполнителем и сроком.':''}</p></div><div className="p1-heading-actions">{showWorkShortcuts&&<>
+ {me?.member.status==='active'&&<header className={'p1-heading'+(showWorkShortcuts?' p1-work-shortcut-heading':'')}><div><div className="p1-eyebrow">{tab==='Сегодня'?new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long',timeZone:'Europe/Moscow'}):''}</div><h1>{me?.member.status==='active'?title:'Ваш рабочий кабинет'}</h1><p>{objectDossier?'':tab==='Сегодня'?'Задачи, сроки и быстрые действия.':tab==='Сделки'?(commercial?'Клиенты, этапы и следующие действия.':'Объекты в исполнении, адреса и рабочие документы.'):tab==='Задачи'?'Договорённости с исполнителем и сроком.':''}</p></div><div className="p1-heading-actions">{showWorkShortcuts&&!objectDossier&&<>
   <button className="p1-primary" disabled={busy} onClick={()=>go('Календарь')}><CalendarDays size={17}/>Календарь</button>
   {telegramChatAccess&&<button className="p1-primary p1-telegram-shortcut" disabled={busy} onClick={()=>go('Telegram-чаты')}><Mail size={17}/>Telegram-чаты</button>}
   {!external&&<button className="p1-primary" disabled={busy} onClick={()=>go('Секретарь')}><ClipboardList size={17}/>Секретарь</button>}
- </>}{me?.member.status==='active'&&!external&&!salesScreen&&hasObjectWorkspace&&['Сегодня','Сделки','Задачи','Обращения'].includes(tab)&&<button className="p1-primary p1-desktop-add" disabled={busy} onClick={()=>tab==='Обращения'?newInquiry():tab==='Задачи'?addTask():commercial?create():addTask()}><Plus size={18}/>{tab==='Обращения'?'Записать звонок':tab==='Задачи'?'Новая задача':commercial?'Новая сделка':'Новая задача'}</button>}</div></header>}
+ </>}{me?.member.status==='active'&&!external&&!salesScreen&&!objectDossier&&hasObjectWorkspace&&['Сегодня','Сделки','Задачи','Обращения'].includes(tab)&&<button className="p1-primary p1-desktop-add" disabled={busy} onClick={()=>tab==='Обращения'?newInquiry():tab==='Задачи'?addTask():commercial?create():addTask()}><Plus size={18}/>{tab==='Обращения'?'Записать звонок':tab==='Задачи'?'Новая задача':commercial?'Новая сделка':'Новая задача'}</button>}</div></header>}
  {error&&!modalActive&&<div className="p1-error" role="alert">{error}</div>}{notice&&!modalActive&&<div className="p1-success" role="status"><Check size={17}/>{notice}</div>}
- {loading?<Empty title={openCabinets?'Открываем кабинет…':'Проверяем вход…'} action={<button className="p1-link" onClick={()=>window.location.reload()}>Повторить загрузку</button>}/>:!configured&&!openCabinets?<Empty title="Подключение готовится" text="Вход команды ещё не включён руководителем." icon={<LockKeyhole/>}/>:!me&&openCabinets?<Empty title="Не удалось открыть кабинет" text={error||'Выберите роль ещё раз.'} action={<button className="p1-primary" disabled={busy} onClick={()=>void openAsRole('director')}>Открыть как руководитель</button>}/>:!me?<WorkLogin loading={false} error={error} onLogin={passwordSignIn}/>:me.member.status!=='active'?<section className="p1-login"><ShieldCheck size={42}/>
+ {loading?<Empty title={openCabinets?'Открываем кабинет…':'Проверяем вход…'} action={<button className="p1-link" onClick={()=>window.location.reload()}>Повторить загрузку</button>}/>:!configured&&!openCabinets?<Empty title="Подключение готовится" text="Вход команды ещё не включён руководителем." icon={<LockKeyhole/>}/>:!me&&openCabinets?<Empty title="Не удалось открыть кабинет" text={error||'Выберите роль ещё раз.'} action={<button className="p1-primary" disabled={busy} onClick={()=>void openAsRole('director')}>Открыть как руководитель</button>}/>:!me?<WorkLogin loading={false} demo={demoLogin} error={error} onLogin={passwordSignIn}/>:me.member.status!=='active'?<section className="p1-login"><ShieldCheck size={42}/>
   <h2>{me.member.requestedRole?'Ожидаем подтверждения':'Выберите рабочую роль'}</h2>
   <p>{me.member.requestedRole?<><strong>{labels[me.member.requestedRole]}</strong> · заявка у руководителя.</>:'Выберите свой кабинет. После подтверждения руководителем здесь откроются ваши рабочие разделы.'}</p>
   {roleForm}
@@ -784,7 +789,9 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  {tab==='Монтажники'&&crewReturn&&<button className="p1-secondary" onClick={()=>{const id=crewReturn;go('Инженеры');setCrewReturn(id)}}>Вернуться к объекту</button>}
  {(tab==='Монтажники'&&(installerAccess||role==='installer')||tab==='Замеры'&&installerAccess)&&<WorkInstallers key={tab+':'+role+':'+viewMember} request={request} orders={orders} role={role} measurementOnly={tab==='Замеры'} initialOrderId={measurementOrder} initialNewProfile={openNewCrew} readOnly={!!viewRole} onChange={refresh}/>}
  {tab==='Обращения'&&commercial&&<div id="p1-inquiry-slot" ref={setInquirySlot}/>}
- {tab==='Сделки'&&<>
+ {objectDossier&&<WorkPartnerObject key={objectDossier.id} dossier={objectDossier} request={request}
+  canUpload={commercial&&!viewRole} onBack={()=>setSelected(null)} onOrder={commercial?()=>setPipeline('sales'):undefined}/>}
+ {tab==='Сделки'&&!objectDossier&&<>
  {commercial?<div className="p1-pipeline-tabs"><button className={pipeline==='sales'?'active':''} onClick={()=>{setPipeline('sales');setStageFilter('Все этапы')}}><ClipboardList size={17}/>Продажи</button><button className={pipeline==='execution'?'active':''} onClick={()=>{setPipeline('execution');setStageFilter('Все этапы')}}><Factory size={17}/>Исполнение</button><span>Одна карточка объекта · два процесса</span></div>:<div className="p1-execution-heading"><Factory size={19}/><b>Исполнение</b><span>Переданные вам объекты</span></div>}
  {salesScreen?<WorkSales key={role+':'+data.actor.id} readOnly={!!viewRole} rememberView={role==='manager'&&!viewRole} showManagerFilter={role==='director'} orders={orders} inquiries={data.inquiries||[]} tasks={tasks} staff={data.staff} actorId={data.actor.id} busy={busy} onNewInquiry={newSalesInquiry} onNewDeal={create} onOpenInquiry={openSalesInquiry} onOpenOrder={id=>{const o=orders.find(o=>o.id===id);if(o)open(o)}} onTask={addTask} onMove={(o,stage)=>act('workflow',{orderId:o.id,pipeline:'sales',stage,revision:o.revision},'Этап продаж обновлён')} onMoveInquiry={(i,stage,assigneeId)=>act('inquiry-stage',{id:i.id,revision:i.revision,stage,assigneeId},'Этап заявки обновлён')}/>:<>
  <div className="p1-filters"><SearchBox value={search} onChange={setSearch} placeholder={commercial?"Клиент, телефон, объект или номер":"Название, адрес или номер объекта"}/>{commercial&&<select aria-label="Ответственный за сделку" value={person} onChange={e=>setPerson(e.target.value)}><option>Все</option><option>Мои</option>{data.staff.filter(s=>['director','manager'].includes(s.role)).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>}<select aria-label="Состояние объектов" value={attention} onChange={e=>setAttention(e.target.value)}><option>Все</option><option>В работе</option><option value="Без задач">Без следующей задачи</option><option value="Просрочены">Срок просрочен</option></select><div className="p1-view"><button aria-label={commercial?"Список сделок":"Список объектов"} aria-pressed={view==='list'} className={view==='list'?'active':''} onClick={()=>setView('list')}><List size={19}/></button><button aria-label={commercial?"Доска сделок":"Доска исполнения"} aria-pressed={view==='board'} className={view==='board'?'active':''} onClick={()=>setView('board')}><LayoutGrid size={18}/></button></div></div>
@@ -911,7 +918,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  </form></Modal>}
  {taskComposer&&<Modal title="Новая задача" onClose={()=>setTaskComposer(false)} busy={busy} error={error}><form className="p1-form" onSubmit={async e=>{e.preventDefault();const o=taskOrders.find(o=>o.id===taskOrder);if(!o){setError("Объект недоступен. Обновите данные.");return;}const r=await act('task-create',{orderId:o.id,id:taskId,title:taskTitle,due:taskDue+':00+03:00',assigneeId:assignee,revision:o.revision},'Задача поставлена');if(r)setTaskComposer(false)}}><label>Объект<select required value={taskOrder} onChange={e=>{setTaskOrder(e.target.value);setAssignee(data?.actor.id||'')}}>{taskOrders.map(o=><option key={o.id} value={o.id}>{o.title}</option>)}</select></label><FormInput label="Что нужно сделать" value={taskTitle} onChange={setTaskTitle} required maxLength={300} placeholder="Например, согласовать замер с клиентом"/><FormInput label="Срок, московское время" type="datetime-local" value={taskDue} onChange={setTaskDue} required/><label>Исполнитель<select required value={assignee} onChange={e=>setAssignee(e.target.value)}><option value={data?.actor.id}>{me?.member.name} · я</option>{commercial&&data?.staff.filter(s=>s.id!==data.actor.id&&(()=>{const o=orders.find(o=>o.id===taskOrder);return o&&[o.managerId,o.engineerId,o.productionId,o.installerId].includes(s.id)})()).map(s=><option key={s.id} value={s.id}>{s.name} · {labels[s.role]}</option>)}</select></label><button className="p1-primary p1-wide" disabled={busy}>Поставить задачу<Plus size={17}/></button></form></Modal>}
  {completing&&<Modal title="Результат задачи" onClose={()=>setCompleting(null)} busy={busy} error={error}><p className="p1-dialog-subtitle">{completing.title}</p><form className="p1-form" onSubmit={async e=>{e.preventDefault();const o=taskOrders.find(o=>o.id===completing.orderId);if(!o)return;const r=await act('task-complete',{orderId:o.id,taskId:completing.id,taskRevision:completing.revision,revision:o.revision,result},'Задача выполнена');if(r)setCompleting(null)}}><label>Что сделано<textarea required maxLength={1000} rows={4} value={result} onChange={e=>setResult(e.target.value)} placeholder="Зафиксируйте результат и договорённости"/></label><button className="p1-primary p1-wide" disabled={busy}>Завершить задачу<Check size={17}/></button></form></Modal>}
- {order&&!editor&&!taskComposer&&!completing&&<Modal title={order.title} subtitle={order.id} onClose={()=>setSelected(null)} busy={busy} error={error} wide chat={commercial&&!viewRole&&!partner?<WorkClientConversation key={order.id} request={request} kind="order" id={order.id} readOnly={openCabinets||order.id===dossier?.id}/>:undefined}>
+ {order&&!objectDossier&&!editor&&!taskComposer&&!completing&&<Modal title={order.title} subtitle={order.id} onClose={()=>setSelected(null)} busy={busy} error={error} wide chat={commercial&&!viewRole&&!partner?<WorkClientConversation key={order.id} request={request} kind="order" id={order.id} readOnly={openCabinets||order.id===dossier?.id}/>:undefined}>
  {order.id===dossier?.id?<>{casePanel(role==='engineer'?'engineering':role==='accountant'?'accounting':role==='production'?'production':role==='installer'?'installation':'sales',true,true)}
   {commercial&&<button className="p1-link" type="button" onClick={()=>openSalesInquiry(dossier.inquiryId)}>Исходное обращение CRM</button>}
  </>:<>

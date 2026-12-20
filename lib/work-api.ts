@@ -70,6 +70,7 @@ import {customerContact,executeWorkflow,workflowProjection,firstTask} from './wo
 import {executeInquiry,inquiryProjection} from './inquiries.ts';
 import {clientConversation} from './client-conversation.ts';
 import {partnerCaseId,partnerInquiryId,type PartnerCase} from './partner-case.ts';
+import {partnerObjectPhotos} from './partner-object-photos.ts';
 import {crmStore,type CrmStore} from './crm-store.ts';
 import {objectCosts,sourceKeys,saveSheet,type Sources,type Sheet} from './object-costs.ts';
 import {cashCalendar,saveCash,type CashState} from "./cash-calendar.ts";
@@ -270,7 +271,7 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
    const telegram=/^\d{5,16}$/.test(config.botId)&&/^\d{1,16}$/.test(config.ownerId);
    // Use only the same public boolean exposed by sms-status. Older installations
    // without the table fall back to the original phone setup request.
-   const status:{preview:boolean;openCabinets?:boolean;actors?:{id:string;role:string;name:string;label:string}[];phoneReady?:boolean}={preview:!!config.preview};
+   const status:{preview:boolean;openCabinets?:boolean;actors?:{id:string;role:string;name:string;label:string}[];phoneReady?:boolean;partnerDemo?:true}={preview:!!config.preview,...(config.partnerDemo?{partnerDemo:true as const}:{})};
    if(new URL(req.url).searchParams.get('login')==='1'&&!sessionToken(req)){
     try{status.phoneReady=!!await db.prepare("SELECT 1 FROM work_sms_settings WHERE id='smsru'").first()}
     catch{/* sms-status initializes missing tables on first use. */}
@@ -325,7 +326,7 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
    const notifications=await scheduledNotifications(db,config.notifications);
    try{return reply({...notifications,salesMail,vidnal:await importVidnal(db,config.corporateMail,config.installerFiles)})}
    catch{return reply({...notifications,salesMail,vidnal:{error:'Импорт почты не завершён'}})}}
-  if(req.method==='POST'&&(path[0]==='order-supplier-mail'||(path[0]==='supplier-dossier'&&path[2]==='upload')||['installer-file-upload','accounting-file-upload','engineering-file-upload','stock-file-upload','driver-file-upload','coating-file-upload','supplier-file-upload','procurement-supplier-file-upload','procurement-buyer-file-upload','measurement-file-upload','installation-report-upload','party-file-upload','department-file-upload','legal-file-upload','register-file-upload','processor-file-upload','private-partner-file-upload','presentation-file-upload','corporate-mail-send','phoenix-mail-send'].includes(route))){if(req.headers.get('origin')!==new URL(req.url).origin)throw new Denied();if(!req.headers.get('content-type')?.startsWith('multipart/form-data;'))throw new Denied(415);}
+  if(req.method==='POST'&&(path[0]==='demo-object-photos'||path[0]==='order-supplier-mail'||(path[0]==='supplier-dossier'&&path[2]==='upload')||['installer-file-upload','accounting-file-upload','engineering-file-upload','stock-file-upload','driver-file-upload','coating-file-upload','supplier-file-upload','procurement-supplier-file-upload','procurement-buyer-file-upload','measurement-file-upload','installation-report-upload','party-file-upload','department-file-upload','legal-file-upload','register-file-upload','processor-file-upload','private-partner-file-upload','presentation-file-upload','corporate-mail-send','phoenix-mail-send'].includes(route))){if(req.headers.get('origin')!==new URL(req.url).origin)throw new Denied();if(!req.headers.get('content-type')?.startsWith('multipart/form-data;'))throw new Denied(415);}
   else if(req.method==='POST')checkWrite(req);
   if(req.method==='POST'&&route==='sms-auth-start'){
    const b=await parseBody(req);exact(b,['phone']);return reply(await startSms(db,b.phone,req.headers.get('CF-Connecting-IP')||'unknown',config.sms));
@@ -481,7 +482,7 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
    if(!isRequestableWorkRole(viewRole))throw new Denied(400,'Выберите рабочую роль');
    if(req.method!=='GET'&&!(req.method==='POST'&&route==='knowledge-search'))throw new Denied(403,'Режим просмотра: вернитесь в кабинет руководителя для сохранения изменений');
    const readable=['dispatch-board','seo-monitoring','telegram-chats','telegram-chat','corporate-mail','presentations','legal','departments','driver-files','equipment','coating','billing','calendar','secretary','logistics','directory','suppliers','procurement-suppliers','procurement-buyers','stock','workshop-receipt-summary','me','overview','engineering','object-coordination','accounting','workshop','workshop-timesheet','installation-objects','installers','marketplace','knowledge','knowledge-search'];
-   if(!readable.includes(route)&&!['presentation-file','legal-source','legal-file','register-file','department-file','engineering-file','accounting-file','installer-file','object-documents','driver-file','stock-file','coating-file','supplier-file','procurement-supplier-file','procurement-buyer-file','measurement-file','party-file','knowledge-page','knowledge-pdf'].includes(path[0]))throw new Denied(403,'Этот раздел недоступен в режиме просмотра');
+   if(!readable.includes(route)&&!['demo-object-photos','presentation-file','legal-source','legal-file','register-file','department-file','engineering-file','accounting-file','installer-file','object-documents','driver-file','stock-file','coating-file','supplier-file','procurement-supplier-file','procurement-buyer-file','measurement-file','party-file','knowledge-page','knowledge-pdf'].includes(path[0]))throw new Denied(403,'Этот раздел недоступен в режиме просмотра');
    if(viewMember){
     if(!/^[1-9]\d{0,15}$/.test(viewMember))throw new Denied(400,'Выберите сотрудника');
     const selected=await db.prepare("SELECT * FROM work_members WHERE telegram_id=? AND status='active'").bind(viewMember).first<Member>();
@@ -669,6 +670,12 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
   if(!initialRecord)throw new Denied(503);
   const row=initialRecord;
   const state=JSON.parse(row.payload) as WorkState;state.actors=activeActors;state.payments??=[];state.working=true;const actor=viewActor||{...actorOf(state,actorId(member.telegram_id)),role:effectiveRole,executionOnly:effectiveRole==='engineer'};
+  if(path[0]==='demo-object-photos'){
+   if(!config.partnerDemo||!internal||partnerPreview||openCabinetSession||path[1]!==partnerCaseId||path.length>3)
+    throw new Denied(404);
+   getOrder(state,actor,path[1]);
+   return await partnerObjectPhotos(req,db,path[1],path[2],!viewing&&['director','manager'].includes(actor.role));
+  }
   if(route==='director-center'){
    if(req.method!=='GET'||!isOwner||viewing||partnerPreview||actor.role!=='director')throw new Denied(403);
    const now=new Date(),day=moscowDay(now);
