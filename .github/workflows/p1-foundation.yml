@@ -85,7 +85,34 @@ jobs:
           P1_PYTHON: python
           P1_CHECK_CRM: '1'
           P1_CHECK_PROCUREMENT: ${{ github.ref_name == 'erp/procurement-stock' && '1' || '0' }}
+          P1_PROCUREMENT_EXPORT: ${{ runner.temp }}/procurement-approved.json
         run: bash foundation/check-local.sh
+      - name: Run procurement against the approved CRM fixture
+        if: github.ref_name == 'erp/procurement-stock'
+        run: |
+          bash foundation/pilot.sh up -d backend
+          for i in {1..120}; do
+            if curl -fsS -H 'X-Frappe-Site-Name: pilot.localhost' http://127.0.0.1:18090/api/method/frappe.ping; then break; fi
+            sleep 2
+          done
+          curl -fsS -H 'X-Frappe-Site-Name: pilot.localhost' http://127.0.0.1:18090/api/method/frappe.ping
+          handoff="$RUNNER_TEMP/procurement-approved.json"
+          test -s "$handoff"
+          for attempt in 1 2; do
+            bash foundation/pilot.sh exec -T -e P1_PROCUREMENT_PILOT=1 -e "P1_PROCUREMENT_CRM_APPROVAL=$(cat "$handoff")" backend env/bin/python - < foundation/erp/procurement_scenario.py | tee "$RUNNER_TEMP/procurement-$attempt.log"
+          done
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          temp = Path(os.environ["RUNNER_TEMP"])
+          approval = json.loads((temp / "procurement-approved.json").read_text())
+          first, second = [json.loads((temp / f"procurement-{i}.log").read_text().splitlines()[-1]) for i in (1, 2)]
+          assert first.pop("replay") is False
+          assert second.pop("replay") is True
+          assert first == second and first["deal_ref"].endswith(":" + approval["deal_id"])
+          assert (first["required"], first["initial"], first["shortage"], first["on_hand"], first["reserved"], first["available"]) == (6, 2, 4, 6, 6, 0)
+          print("Verified linked CRM order to ERPNext procurement and reserved stock via isolated fixture handoff")
+          PY
       - name: Diagnose failed CRM pilot
         if: failure()
         run: |

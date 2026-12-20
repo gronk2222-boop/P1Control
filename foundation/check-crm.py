@@ -218,6 +218,9 @@ if os.environ.get("P1_CHECK_PROCUREMENT") == "1":
                           (order["id"],)).fetchone()[0] == 1
         assert db.execute("SELECT COUNT(*) FROM action_log WHERE operation=%s AND target=%s",
                           ("procurement.spec.approve", key)).fetchone()[0] == 1
+    if handoff_path := os.environ.get("P1_PROCUREMENT_EXPORT"):
+        with open(handoff_path, "w") as handoff:
+            json.dump({attr: saved[attr] for attr in ("id", "deal_id", "items")}, handoff)
     print("Approved material specification linked to CRM order; RBAC, audit and replay verified")
 with psycopg.connect(os.environ["P1_DATABASE_URL"]) as db:
     assert db.execute("SELECT COUNT(*) FROM crm_delivery").fetchone()[0] == 4

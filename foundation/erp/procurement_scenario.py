@@ -2,6 +2,7 @@
 import datetime as dt
 import json
 import os
+import re
 from uuid import UUID
 
 import frappe
@@ -49,7 +50,7 @@ def snapshot(sale, item, replay):
                 reserved=reserved, available=balance-reserved, replay=replay)
 
 
-def run(key):
+def run(key, deal_ref=None):
     # This script never runs on any site other than the disposable local pilot.
     # A DB lock covers discovery and document creation, including concurrent replays.
     lock = f"p1stage4:{key.hex}"
@@ -64,7 +65,7 @@ def run(key):
             frappe.db.commit()
         frappe.db.set_single_value("Stock Settings", "enable_stock_reservation", 1)
         item = f"P1-PROCUREMENT-{key.hex}"
-        reference = f"P1-PROC-PILOT-{key.hex}"
+        reference = f"P1-PROC-PILOT-{key.hex}" + (f":{deal_ref}" if deal_ref else "")
         filters = {"company": COMPANY, "po_no": reference, "docstatus": 1}
         if frappe.db.exists("Sales Order", filters):
             return snapshot(frappe.get_doc("Sales Order", one("Sales Order", filters)), item, True)
@@ -115,12 +116,23 @@ def run(key):
 if __name__ == "__main__":
     if os.environ.get("P1_PROCUREMENT_PILOT") != "1":
         raise SystemExit("Set P1_PROCUREMENT_PILOT=1 for the disposable site")
-    key = UUID(os.environ["P1_PROCUREMENT_RUN_ID"])
+    approval_json = os.environ.get("P1_PROCUREMENT_CRM_APPROVAL")
+    deal_ref = None
+    if approval_json:
+        approval = json.loads(approval_json)
+        if set(approval) != {"id", "deal_id", "items"} or approval["items"] != [
+            {"item_code": "P1-PILOT-PROFILE", "quantity": "6"}
+        ] or not re.fullmatch(r"[A-Za-z0-9_-]{1,60}", approval["deal_id"]):
+            raise SystemExit("Only the synthetic CRM approval fixture can enter this pilot")
+        key = UUID(approval["id"])
+        deal_ref = approval["deal_id"]
+    else:
+        key = UUID(os.environ["P1_PROCUREMENT_RUN_ID"])
     os.chdir("sites")
     frappe.init(site="pilot.localhost", sites_path=".")
     frappe.connect()
     frappe.set_user("Administrator")
     try:
-        print(json.dumps(run(key)))
+        print(json.dumps(run(key, deal_ref)))
     finally:
         frappe.destroy()
