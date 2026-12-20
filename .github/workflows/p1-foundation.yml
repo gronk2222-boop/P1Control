@@ -1,7 +1,7 @@
 name: P1 foundation
 on:
   push:
-    branches: [erp/foundation, erp/crm-channels, erp/calculation-placeholder]
+    branches: [erp/foundation, erp/crm-channels, erp/calculation-placeholder, erp/procurement-stock]
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,7 +20,7 @@ jobs:
       - run: node --test tests/*.test.ts tests/*.test.mjs
       - run: corepack pnpm build
   pilot:
-    if: github.ref_name != 'erp/calculation-placeholder'
+    if: github.ref_name == 'erp/foundation' || github.ref_name == 'erp/crm-channels'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -64,7 +64,7 @@ jobs:
             if [ -f "$log" ]; then tail -40 "$log"; fi
           done
   crm-channels:
-    if: github.ref_name == 'erp/crm-channels' || github.ref_name == 'erp/calculation-placeholder'
+    if: github.ref_name == 'erp/crm-channels' || github.ref_name == 'erp/calculation-placeholder' || github.ref_name == 'erp/procurement-stock'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -84,6 +84,7 @@ jobs:
         env:
           P1_PYTHON: python
           P1_CHECK_CRM: '1'
+          P1_CHECK_PROCUREMENT: ${{ github.ref_name == 'erp/procurement-stock' && '1' || '0' }}
         run: bash foundation/check-local.sh
       - name: Diagnose failed CRM pilot
         if: failure()

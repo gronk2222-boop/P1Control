@@ -194,6 +194,31 @@ with signed_in("director") as director:
     order = require(director.post(crm + "/api/work/inquiry-convert", json=request))
     assert require(director.post(crm + "/api/work/inquiry-convert", json=request)) == order
     verify_chat(director, order["id"], [inbound, *notes], "order")
+if os.environ.get("P1_CHECK_PROCUREMENT") == "1":
+    with psycopg.connect(os.environ["P1_DATABASE_URL"]) as db:
+        revision = db.execute("SELECT revision FROM crm_deal WHERE id=%s", (order["id"],)).fetchone()[0]
+    endpoint = api + "/procurement/orders/" + order["id"] + "/specifications"
+    key = str(uuid.uuid4())
+    headers = {"Idempotency-Key": key}
+    data = {"deal_revision": revision, "items": [{"item_code": "P1-PILOT-PROFILE", "quantity": "6"}]}
+    assert httpx.post(endpoint, headers=headers, json=data, timeout=5).status_code == 401
+    with signed_in("manager") as manager:
+        require(manager.post(endpoint, headers=headers, json=data), 403)
+    with signed_in("director") as director:
+        require(director.post(endpoint, headers=headers, json=data | {"deal_revision": revision + 1}), 409)
+        saved = require(director.post(endpoint, headers=headers, json=data))
+        assert saved["id"] == key and saved["deal_id"] == order["id"]
+        assert require(director.post(endpoint, headers=headers, json=data)) == saved
+        assert require(director.get(endpoint + "/" + key)) == saved
+        require(director.post(endpoint, headers=headers, json=data | {
+            "items": [{"item_code": "P1-PILOT-PROFILE", "quantity": "7"}]}), 409)
+        require(director.post(endpoint, headers={"Idempotency-Key": str(uuid.uuid4())}, json=data), 409)
+    with psycopg.connect(os.environ["P1_DATABASE_URL"]) as db:
+        assert db.execute("SELECT COUNT(*) FROM procurement_specification WHERE deal_id=%s",
+                          (order["id"],)).fetchone()[0] == 1
+        assert db.execute("SELECT COUNT(*) FROM action_log WHERE operation=%s AND target=%s",
+                          ("procurement.spec.approve", key)).fetchone()[0] == 1
+    print("Approved material specification linked to CRM order; RBAC, audit and replay verified")
 with psycopg.connect(os.environ["P1_DATABASE_URL"]) as db:
     assert db.execute("SELECT COUNT(*) FROM crm_delivery").fetchone()[0] == 4
     assert db.execute("SELECT linked_order_id FROM crm_deal WHERE id=%s", (card,)).fetchone()[0] == order["id"]

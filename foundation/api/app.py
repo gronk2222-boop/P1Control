@@ -1,4 +1,5 @@
 import os
+from decimal import Decimal
 from typing import Annotated
 from uuid import UUID, uuid4
 
@@ -6,7 +7,8 @@ import httpx
 import psycopg
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from psycopg.types.json import Jsonb
 
 from database import connect
 from crm_api import router as crm_router
@@ -121,3 +123,59 @@ def create_erp_item(record: RecordInput, actor: Actor,
             db.execute("UPDATE erp_item_request SET completed = true WHERE id = %s", (key,))
             audit(db, actor, "erp.item.create", item_code)
     return {"item_code": item_code}
+
+
+# A director approves a manually supplied material list; no calculator or
+# external ERP write is involved in this approval operation.
+class ProcurementLine(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    item_code: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=140)]
+    quantity: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=4)]
+
+
+class ProcurementSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    deal_revision: Annotated[int, Field(ge=0)]
+    items: Annotated[list[ProcurementLine], Field(min_length=1, max_length=100)]
+
+
+@app.post("/procurement/orders/{deal_id}/specifications")
+def approve_procurement_spec(deal_id: str, data: ProcurementSpec, actor: Actor,
+                             key: Annotated[UUID, Header(alias="Idempotency-Key")]):
+    require_role(actor, {"director"}, "procurement.spec.approve", deal_id)
+    codes = [item.item_code for item in data.items]
+    if len(set(codes)) != len(codes):
+        raise HTTPException(422, "Material codes must be unique")
+    items = [{"item_code": item.item_code, "quantity": format(item.quantity.normalize(), "f")}
+             for item in sorted(data.items, key=lambda line: line.item_code)]
+    with connect() as db:
+        deal = db.execute("SELECT kind, revision FROM crm_deal WHERE id=%s FOR SHARE", (deal_id,)).fetchone()
+        if not deal or deal["kind"] != "order":
+            raise HTTPException(404, "CRM order not found")
+        previous = db.execute("SELECT * FROM procurement_specification WHERE id=%s", (key,)).fetchone()
+        if previous is None:
+            if deal["revision"] != data.deal_revision:
+                raise HTTPException(409, "CRM order changed")
+            inserted = db.execute(
+                "INSERT INTO procurement_specification (id,deal_id,deal_revision,approved_by,items) "
+                "VALUES (%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING *",
+                (key, deal_id, data.deal_revision, actor["id"], Jsonb(items))).fetchone()
+            if inserted:
+                audit(db, actor, "procurement.spec.approve", key)
+                return inserted
+            previous = db.execute("SELECT * FROM procurement_specification WHERE id=%s", (key,)).fetchone()
+        if not previous or (previous["deal_id"], previous["deal_revision"], previous["approved_by"],
+                            previous["items"]) != (deal_id, data.deal_revision, actor["id"], items):
+            raise HTTPException(409, "Approval already exists or idempotency key was reused")
+        return previous
+
+
+@app.get("/procurement/orders/{deal_id}/specifications/{spec_id}")
+def get_procurement_spec(deal_id: str, spec_id: UUID, actor: Actor):
+    require_role(actor, {"director"}, "procurement.spec.read", deal_id)
+    with connect() as db:
+        row = db.execute("SELECT * FROM procurement_specification WHERE deal_id=%s AND id=%s",
+                         (deal_id, spec_id)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Approved specification not found")
+        return row
