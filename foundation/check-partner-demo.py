@@ -155,19 +155,25 @@ def check_object(page, can_seed):
     expect(photo).to_be_visible()
     expect(photo).to_have_js_property("complete", True)
     assert photo.evaluate("(el) => el.naturalWidth") > 0
-    assert page.request.get(api + "/" + saved["id"]).headers["content-type"] == "image/jpeg"
+    image_response = page.request.get(api + "/" + saved["id"])
+    assert image_response.headers["content-type"] == "image/jpeg"
     wrong = base + "/api/work/demo-object-photos/P1-SYNTHETIC"
     assert page.request.get(wrong).status == 404
     assert page.request.get(wrong + "/" + saved["id"]).status == 404
     assert page.request.post(api, headers={
         "Origin": base, "X-P1-View-Role": "engineer", "X-P1-View-Member": "90002",
     }, multipart={"file": {"name": "bad.jpg", "mimeType": "image/jpeg", "buffer": b"not an image"}}).status == 403
-    assert page.request.post(api, headers={"Origin": "https://example.invalid"}, multipart={
+    before = page.request.get(api).json()
+    foreign = page.request.post(api, headers={"Origin": "https://example.invalid"}, multipart={
+        "file": {"name": "foreign.jpg", "mimeType": "image/jpeg", "buffer": image_response.body()},
+    })
+    # The local runner may reject the origin before the application handles it.
+    assert not foreign.ok, (foreign.status, foreign.text())
+    assert page.request.get(api).json() == before
+    invalid = page.request.post(api, headers={"Origin": base}, multipart={
         "file": {"name": "bad.jpg", "mimeType": "image/jpeg", "buffer": b"not an image"},
-    }).status == 403
-    assert page.request.post(api, headers={"Origin": base}, multipart={
-        "file": {"name": "bad.jpg", "mimeType": "image/jpeg", "buffer": b"not an image"},
-    }).status == 415
+    })
+    assert invalid.status == 415, (invalid.status, invalid.text())
     return card
 
 

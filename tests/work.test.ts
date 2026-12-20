@@ -51,6 +51,20 @@ const object={title:'Test object',client:'Test client',address:'Test address',sy
 // Baseline for tests of already handed-off objects; the handoff transition is tested separately below.
 function executionFixture(db:TestDB,id:string){const row=db.sqlite.prepare('SELECT payload FROM work_records WHERE id=?').get('p1')!;const state=JSON.parse(row.payload as string);Object.assign(state.orders.find((o:{id:string})=>o.id===id)!,{executionStage:'Проектирование',stage:'Производство'});db.sqlite.prepare('UPDATE work_records SET payload=? WHERE id=?').run(JSON.stringify(state),'p1');}
 
+test('The local object photo route rejects a foreign origin before opening the photo store',async()=>{
+ const db=database();
+ try{
+  const path=['demo-object-photos','ДЕМО-001'];
+  const form=new FormData();
+  form.set('file',new File(['test upload'],'photo.jpg',{type:'image/jpeg'}));
+  const result=await handleWork(new Request('http://127.0.0.1/api/work/'+path.map(encodeURIComponent).join('/'),{
+   method:'POST',headers:{Origin:'https://example.invalid'},body:form,
+  }),path,db,{botId:'',ownerId:'90001',partnerDemo:true});
+  assert.equal(result.status,403);
+  assert.equal(db.sqlite.prepare("SELECT name FROM sqlite_master WHERE name='work_partner_object_photos'").get(),undefined);
+ }finally{db.sqlite.close();}
+});
+
 test('Contract archive keeps one counterparty tile, separate numbers, and attachments inside the correct contract',()=>{
  const common={kind:'supply_contract',source:'register',title:'Договор',counterparty:'Феникс'};
  const documents=[
