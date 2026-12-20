@@ -1,7 +1,7 @@
 name: P1 foundation
 on:
   push:
-    branches: [erp/foundation, erp/crm-channels, erp/calculation-placeholder]
+    branches: [erp/foundation, erp/crm-channels, erp/calculation-placeholder, erp/1c-connector]
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,7 +20,7 @@ jobs:
       - run: node --test tests/*.test.ts tests/*.test.mjs
       - run: corepack pnpm build
   pilot:
-    if: github.ref_name != 'erp/calculation-placeholder'
+    if: github.ref_name != 'erp/calculation-placeholder' && github.ref_name != 'erp/1c-connector'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
