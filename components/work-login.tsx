@@ -1,12 +1,26 @@
 'use client';
-import {useState} from 'react';
+import {useRef,useState,type PointerEvent} from 'react';
 import {ArrowRight,LockKeyhole} from 'lucide-react';
 import WorkSecretInput from './work-secret-input';
+import WorkThemeToggle from './work-theme-toggle';
 export default function WorkLogin({loading,error:startupError,onLogin}:{loading:boolean;error?:string;onLogin:(login:string,password:string)=>Promise<void>}){
  const [login,setLogin]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const illustration=useRef<HTMLDivElement>(null);
+ function parallax(event:PointerEvent<HTMLDivElement>){
+  if(event.pointerType!=='mouse'||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const frame=event.currentTarget.getBoundingClientRect();
+  const x=(event.clientX-frame.left)/frame.width-.5;
+  const y=(event.clientY-frame.top)/frame.height-.5;
+  illustration.current?.style.setProperty('--p1-auth-x',x*40+'px');
+  illustration.current?.style.setProperty('--p1-auth-y',y*32+'px');
+ }
+ function reset(){
+  illustration.current?.style.removeProperty('--p1-auth-x');
+  illustration.current?.style.removeProperty('--p1-auth-y');
+ }
  return <main className="p1-auth">
-  <div className="p1-auth-visual" aria-hidden="true"><div className="p1-auth-orbit p1-auth-orbit-a"/><div className="p1-auth-orbit p1-auth-orbit-b"/><div className="p1-auth-grid"/><div className="p1-auth-visual-brand"><span>P1</span><strong>CONTROL</strong><small>ПРОИЗВОДСТВО №1</small></div></div>
-  <div className="p1-auth-content"><div className="p1-auth-brand"><span>P1</span><strong>CONTROL</strong></div><div className="p1-auth-formwrap">
+  <div ref={illustration} className="p1-auth-visual" aria-hidden="true" onPointerMove={parallax} onPointerLeave={reset}><div className="p1-auth-orbit p1-auth-orbit-a"/><div className="p1-auth-orbit p1-auth-orbit-b"/><div className="p1-auth-grid"/><div className="p1-auth-visual-brand"><span>P1</span><strong>CONTROL</strong><small>ПРОИЗВОДСТВО №1</small></div></div>
+  <div className="p1-auth-content"><header className="p1-auth-header"><div className="p1-auth-brand"><span>P1</span><strong>CONTROL</strong></div><WorkThemeToggle/></header><div className="p1-auth-formwrap">
     <div className="p1-auth-symbol"><LockKeyhole size={23}/></div>
     <h1>Вход в P1 Control</h1><p className="p1-auth-subtitle">Введите логин или почту и пароль.</p>
     <form className="p1-auth-form" onSubmit={async e=>{e.preventDefault();if(busy||loading)return;setBusy(true);setError('');try{await onLogin(login.trim(),password);setPassword('')}catch(e){setError((e as Error).message)}finally{setBusy(false)}}}>

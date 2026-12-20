@@ -18,6 +18,8 @@ fi
 umask 077
 runtime="$PWD/.wrangler/p1-pilot-partner-demo"
 mkdir -p "$runtime"
+exec 9>"$runtime/launcher.lock"
+flock -n 9 || { echo 'Этот учебный контур уже запущен.' >&2; exit 1; }
 export XDG_CONFIG_HOME="$runtime/config"
 printf 'P1_PARTNER_DEMO=1\n' > "$runtime/demo.env"
 unset P1_OPEN_CABINETS P1_TEST_ADMIN_PASSWORD
@@ -40,13 +42,17 @@ start() {
   echo "Демонстрация не запустилась. Журнал: $runtime/server.log" >&2
   return 1
 }
-start
-if [[ ! -f "$runtime/.seeded" ]]; then
-  cleanup
-  pid=
+schema=$(node --input-type=module -e "import {partnerCaseVersion} from './lib/partner-case.ts'; console.log(partnerCaseVersion)")
+if [[ ! -f "$runtime/.seeded-case-$schema" ]]; then
+  if [[ ! -f "$runtime/.seeded" ]]; then
+    start
+    cleanup
+    pid=
+  fi
   node foundation/seed-crm.mjs "$runtime" --partner-demo
   touch "$runtime/.seeded"
-  start
+  touch "$runtime/.seeded-case-$schema"
 fi
-printf '\nP1 Control · ДЕМО\nАдрес: %s/work?section=sales\nЛогин: p1-demo\nПароль: P1-demo-2026!\nРаздел: Демо ERP\nОстановка: Ctrl+C\n' "$url"
+start
+printf '\nP1 Control · ДЕМО\nАдрес: %s/work?section=sales\nЛогин: p1-demo\nПароль: P1-demo-2026!\nЗаказ: ДЕМО-001 · Панорамное остекление\nОстановка: Ctrl+C\n' "$url"
 wait "$pid"

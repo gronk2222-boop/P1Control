@@ -3,9 +3,9 @@ import {useState} from 'react';
 import {expenseKinds,packKinds} from '../lib/order-pack';
 import type {AccountingObject,AccountDoc} from '../lib/accounting-object';
 
-type Props={requests:import('../lib/accounting-shared').AccountingData['requests'];objects:AccountingObject[];readOnly:boolean;request:<T>(route:string,body?:unknown)=>Promise<T>;refresh:()=>Promise<void>;newRecord:(id:string,kind:'act'|'contract')=>void};
+type Props={renderOrder?:(id:string)=>React.ReactNode;requests:import('../lib/accounting-shared').AccountingData['requests'];objects:AccountingObject[];readOnly:boolean;request:<T>(route:string,body?:unknown)=>Promise<T>;refresh:()=>Promise<void>;newRecord:(id:string,kind:'act'|'contract')=>void};
 const money=(n:number)=>n.toLocaleString('ru-RU',{style:'currency',currency:'RUB'});
-export default function AccountingObjects({requests,objects,readOnly,request,refresh,newRecord}:Props){
+export default function AccountingObjects({requests,objects,readOnly,request,refresh,newRecord,renderOrder}:Props){
  const [selected,select]=useState(''),[attention,filter]=useState(false),[query,search]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[amounts,setAmounts]=useState<Record<string,string>>({});
  const card=objects.find(o=>o.id===selected);
@@ -18,6 +18,7 @@ export default function AccountingObjects({requests,objects,readOnly,request,ref
   {r.status==='draft'&&r.docs.length>0&&<button disabled={busy} onClick={()=>run(async()=>{await request('accounting-record-status',{id:r.id,revision:r.revision,status:'signed'});await refresh()})}>Отметить подписанным</button>}</>
  }
  function switchCard(id:string){select(id);setError('');setAmounts({})}
+ const partnerOrder=card&&renderOrder?.(card.id);
  const unchecked=card?.purchases.filter(p=>!p.estimate&&p.kopecks===null)||[];
  return <section className="p1-panel p1-accounting-pad"><h3>{card?card.address||card.title:'Бухгалтерия по объектам'}</h3>
  {error&&<p role="alert" className="p1-error">{error}</p>}
@@ -25,6 +26,7 @@ export default function AccountingObjects({requests,objects,readOnly,request,ref
  <label className="p1-search"><input placeholder="Адрес, клиент или номер договора" value={query} onChange={e=>search(e.target.value)}/></label>
  {rows.map(o=><button key={o.id} className="p1-order-card" onClick={()=>switchCard(o.id)}><b>{o.address||o.title}</b><small>{o.client} · {o.id} {o.registry.filter(r=>r.kind==='contract').map(r=>' · № '+r.number).join('')}</small><span>{o.status}{o.realization?' · '+o.realization:''}</span>{!!o.actions.length&&<small className="p1-error">{o.actions[0]}</small>}</button>)}{!rows.length&&<p>{attention?'Нет объектов, требующих внимания.':'Объектов по запросу нет.'}</p>}</>:
  <><button className="p1-link" disabled={busy} onClick={()=>switchCard('')}>← К списку объектов</button><p>{card.client} · {card.id} · {card.status}</p>
+ {partnerOrder||<>
  <h4>Договор с клиентом</h4><p>Договор {money(card.contract)} · Оплачено {money(card.paid)} · Остаток {money(card.contract-card.paid)}</p>
  {card.registry.filter(r=>r.kind==='contract').map(r=><div key={r.number+r.date}>Договор № {r.number} от {r.date} {r.docs.map(doc)}{recordTools(r)}</div>)}
  {card.commercial.filter(f=>f.kind!=='client_act').map(f=><div key={f.id}>{f.kind==='contract_draft'?'Проект договора':packKinds[f.kind as keyof typeof packKinds]||'КП'} · {doc(f)}</div>)}
@@ -45,5 +47,5 @@ export default function AccountingObjects({requests,objects,readOnly,request,ref
  {card.diadok&&<p>Диадок · создано внутреннее задание на УПД</p>}{card.registry.filter(r=>r.kind==='act').map(r=><div key={r.number+r.date}>Акт № {r.number} от {r.date} · {r.status==='signed'?'Подписан':'Черновик'} {r.docs.map(doc)}{recordTools(r)} {!readOnly&&!card.realization&&r.status==='signed'&&!!r.docs.length&&<button onClick={()=>run(async()=>{await request('accounting-final-act',{orderId:card.id,revision:card.revision,recordId:r.id});await refresh()})}>Выбрать итоговым</button>}</div>)}{card.commercial.filter(f=>f.kind==='client_act').map(doc)}
  {!readOnly&&card.shipment&&!card.registry.some(r=>r.kind==='act')&&<button onClick={()=>newRecord(card.id,'act')}>Оформить документ реализации</button>}
  {card.withMount&&<p>Акт монтажа · {card.mount.length?card.mount.map(doc):'Ожидается'}</p>}
- {card.actions.map(a=><p key={a} className="p1-error">{a}</p>)}</>}</section>;
+ {card.actions.map(a=><p key={a} className="p1-error">{a}</p>)}</>}</>}</section>;
 }

@@ -62,14 +62,14 @@ import {readAccountingUpload,stockReceiptFiles,accountingFiles,uploadAccountingF
 import {assignInstallerCrew,executeInstaller,installersProjection} from './installers.ts';
 import {readInstallerUpload,installerFiles,uploadInstallerFile,downloadInstallerFile,type InstallerFileRuntime} from './installer-files.ts';
 import {encrypt,decrypt,visitDeliveryStates,scheduledNotifications,systemControl,notificationStatus,configureNotifications,runNotifications,queueNotificationTest,authorizedDispatch,type NotificationRuntime} from './notifications.ts';
-import {Denied,actorOf,getOrder,overview,execute,roles,type Actor,type Order,type Role,type State} from './model.ts';
+import {Denied,actorOf,getOrder,overview,execute,roles,visible,type Actor,type Order,type Role,type State} from './model.ts';
 import {digest,checkWrite,parseBody,responseHeaders} from './api.ts';
 import {executeMarketplace,marketplaceOverview} from './marketplace.ts';
 import {verifyTelegramPublicData,TelegramIdentityError} from './telegram.ts';
 import {customerContact,executeWorkflow,workflowProjection,firstTask} from './workflow.ts';
 import {executeInquiry,inquiryProjection} from './inquiries.ts';
 import {clientConversation} from './client-conversation.ts';
-import {partnerDemo} from './partner-demo.ts';
+import {partnerCaseId,partnerInquiryId,type PartnerCase} from './partner-case.ts';
 import {crmStore,type CrmStore} from './crm-store.ts';
 import {objectCosts,sourceKeys,saveSheet,type Sources,type Sheet} from './object-costs.ts';
 import {cashCalendar,saveCash,type CashState} from "./cash-calendar.ts";
@@ -264,7 +264,7 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
    const notices=await runNotifications(db,config.notifications,{mailOnly:true}).catch(()=>({status:'pending'}));
    return reply({...lead,notices});
   }
-  if(!config.preview&&!openCabinets&&/^\d{1,16}$/.test(config.ownerId))await retireOwnerPassword(db,config.ownerId);
+  if(!config.partnerDemo&&!config.preview&&!openCabinets&&/^\d{1,16}$/.test(config.ownerId))await retireOwnerPassword(db,config.ownerId);
   if((req.headers.get('X-P1-View-Role')||req.headers.get('X-P1-View-Member'))&&req.method!=='GET'&&!(req.method==='POST'&&route==='knowledge-search'))throw new Denied(403,'Режим просмотра: изменения отключены');
   if(req.method==='GET'&&route==='status'){
    const telegram=/^\d{5,16}$/.test(config.botId)&&/^\d{1,16}$/.test(config.ownerId);
@@ -343,7 +343,7 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
   if(req.method==='POST'&&route==='call-auth-start'){const b=await parseBody(req);exact(b,['phone']);return reply(await callStart(db,b.phone,req.headers.get('CF-Connecting-IP')||'unknown',config.sms));}
   if(req.method==='POST'&&route==='call-auth-finish'){const b=await parseBody(req);exact(b,['challenge']);const result=await callFinish(db,b,config.sms);if('pending' in result)return reply(result);if(!('token' in result)||!result.member)throw new Denied(401);const m=result.member,secure=new URL(req.url).protocol==='https:';return Response.json({member:safeMember(m),isOwner:m.telegram_id===config.ownerId&&m.role==='director'},{headers:{...responseHeaders,'Set-Cookie':`${secure?'__Host-p1_app':'p1_app_local'}=${result.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${secure?'; Secure':''}`}});}
   if(req.method==='POST'&&route==='password-auth'){
-   const b=await parseBody(req);exact(b,['login','password']);const ip=req.headers.get('CF-Connecting-IP')||'unknown',result=localPassword?await loginTestAdmin(db,b,ip,localPassword,config.ownerId):await loginPassword(db,b,ip,config.ownerId),m=await db.prepare('SELECT * FROM work_members WHERE telegram_id=?').bind(result.telegramId).first<Member>();if(!m||m.status!=='active')throw new Denied(401);const secure=new URL(req.url).protocol==='https:';
+   const b=await parseBody(req);exact(b,['login','password']);const ip=req.headers.get('CF-Connecting-IP')||'unknown',result=localPassword?await loginTestAdmin(db,b,ip,localPassword,config.ownerId):await loginPassword(db,b,ip,config.partnerDemo?'':config.ownerId),m=await db.prepare('SELECT * FROM work_members WHERE telegram_id=?').bind(result.telegramId).first<Member>();if(!m||m.status!=='active')throw new Denied(401);const secure=new URL(req.url).protocol==='https:';
    return Response.json({member:safeMember(m),isOwner:m.telegram_id===config.ownerId&&m.role==='director'},{headers:{...responseHeaders,'Set-Cookie':`${secure?'__Host-p1_app':'p1_app_local'}=${result.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${passwordSessionSeconds}${secure?'; Secure':''}`}});
   }
   if(req.method==='POST'&&route==='browser-auth'){
@@ -745,13 +745,9 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
    state.directory=state.directory?.filter(contact=>contact.kind==='driver');
    if(!['installation-work','object-coordination','dispatch-board','calendar'].includes(route)&&path[0]!=='installer-file')state.installerProfiles=[];
   }
-  if(route==='partner-demo'){
-   if(!config.partnerDemo||!internal||viewing||partnerPreview||openCabinetSession||!['director','manager'].includes(actor.role))throw new Denied(403);
-   return reply(await partnerDemo(req,db,actor,state));
-  }
   if(path[0]==='client-conversation'&&path.length===3){
    if(!internal||viewing||partnerPreview)throw new Denied();
-   return reply(await clientConversation(req,path[1],path[2],{db,state,actor,staff:activeActors,token:await customerToken(db,config),staffBotId:config.botId,bridgeKey:config.salesBridgeKey,mail:config.corporateMail,party:state.companyParty??presidentParty,companyRevision:state.companyRevision??0,readOnly:openCabinetSession,crm}));
+   return reply(await clientConversation(req,path[1],path[2],{db,state,actor,staff:activeActors,token:await customerToken(db,config),staffBotId:config.botId,bridgeKey:config.salesBridgeKey,mail:config.corporateMail,party:state.companyParty??presidentParty,companyRevision:state.companyRevision??0,readOnly:openCabinetSession||!!config.partnerDemo&&[partnerCaseId,partnerInquiryId].includes(path[2]),crm}));
   }
   if(['telegram-chats','telegram-chat','telegram-chat-connect','telegram-chat-assign','telegram-chat-claim','telegram-chat-status','telegram-chat-send'].includes(route)){
    let token=await customerToken(db,config);
@@ -1289,13 +1285,21 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
     }catch{/* Sales continues to show the latest saved CRM data. */}
    }
    if(updates)return reply({actor:{id:actor.id,role:actor.role},inquiries:inquiryProjection(state,actor),salesVersion});
+   let partnerCase:PartnerCase|undefined;
+   if(config.partnerDemo&&internal&&!partnerPreview&&!openCabinetSession){
+    const order=state.orders.find(item=>item.id===partnerCaseId);
+    if(order&&(visible(actor,order)||actor.role==='logistician')){
+     const fixture=await accessDb.prepare('SELECT payload FROM work_partner_case WHERE id=?').bind(partnerCaseId).first<{payload:string}>();
+     if(fixture)partnerCase=JSON.parse(fixture.payload) as PartnerCase;
+    }
+   }
    const result={...dashboard(state,actor,activeActors),pendingWorkshopReceipts:pendingWorkshopReceipts(),
     ...(startup?{syncSales:!crm&&!!config.salesBridgeKey,salesVersion}:{}),
     ...(sales&&crm?{crmLive:true,salesVersion}:{}),
-    ...(sales&&config.partnerDemo&&!openCabinetSession?{partnerDemo:true}:{})};
+    ...(partnerCase?{partnerCase}:{})};
    if(!partnerPreview&&['director','accountant','manager','production'].includes(actor.role)){
     const files=await packFiles(result.orders.map(item=>String(item.id)));
-    for(const item of result.orders){const order=getOrder(state,actor,String(item.id));item.missingPack=(await packStatus(order,files)).missing.filter(label=>label!=='Акт выполненных работ');}
+    for(const item of result.orders){if(item.id===partnerCase?.id)continue;const order=getOrder(state,actor,String(item.id));item.missingPack=(await packStatus(order,files)).missing.filter(label=>label!=='Акт выполненных работ');}
    }
    return reply(result);
   }

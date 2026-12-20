@@ -14,6 +14,8 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -36,6 +38,42 @@ jobs:
           done
           grep -q '^Адрес:' demo-launch.log
           python foundation/check-partner-demo.py
+      - name: Launch previous version, migrate its saved state, and restart
+        run: |
+          old="$RUNNER_TEMP/p1-partner-v1"
+          git worktree add --detach "$old" 6ef5114b13ad7cb2fd8bd7d3cce37a5ac59ff6cd
+          ln -s "$PWD/node_modules" "$old/node_modules"
+          ln -s "$PWD/dist" "$old/dist"
+          launcher=
+          stop() {
+            if [[ -n "$launcher" ]]; then
+              kill -TERM "$launcher" 2>/dev/null || true
+              wait "$launcher" || true
+              launcher=
+            fi
+          }
+          trap stop EXIT
+          launch() {
+            (cd "$1" && exec env P1_PARTNER_SKIP_BUILD=1 bash foundation/run-partner-demo.sh) > "$2" 2>&1 &
+            launcher=$!
+            for _ in {1..60}; do
+              if ! kill -0 "$launcher" 2>/dev/null; then cat "$2"; return 1; fi
+              if grep -q '^Адрес:' "$2"; then return; fi
+              sleep 1
+            done
+            cat "$2"
+            return 1
+          }
+          launch "$old" old-demo.log
+          stop
+          mv .wrangler/p1-pilot-partner-demo "$RUNNER_TEMP/p1-fresh-demo-state"
+          mv "$old/.wrangler/p1-pilot-partner-demo" .wrangler/
+          test -f .wrangler/p1-pilot-partner-demo/.seeded
+          launch "$PWD" migrated-demo.log
+          P1_PARTNER_RESTART_ONLY=1 python foundation/check-partner-demo.py
+          stop
+          launch "$PWD" restarted-demo.log
+          P1_PARTNER_RESTART_ONLY=1 python foundation/check-partner-demo.py
       - name: Run existing CRM and demo regression tests
         run: node --test tests/*.test.ts tests/*.test.mjs
       - name: Upload synthetic screenshots
@@ -49,4 +87,5 @@ jobs:
         if: failure()
         run: |
           tail -80 demo-launch.log || true
+          tail -30 old-demo.log migrated-demo.log restarted-demo.log || true
           tail -80 .wrangler/p1-pilot-partner-demo/server.log || true

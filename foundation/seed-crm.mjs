@@ -4,6 +4,7 @@ import {readdirSync, readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {passwordVerifier} from '../lib/password-login.ts';
 import {seedPartnerDemo} from '../lib/partner-demo-model.ts';
+import {migratePartnerCase} from './seed-partner-case.mjs';
 
 // Wrangler creates the empty D1 file on the initial request.
 const root=resolve(process.argv[2]||'');
@@ -18,10 +19,11 @@ try {
   if(db.prepare("SELECT 1 FROM sqlite_master WHERE name='work_members'").get()){
     const initialized=partnerDemo&&
       db.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE name IN ('work_password_accounts','work_partner_demo')").get().count===2&&
-      db.prepare("SELECT 1 FROM work_password_accounts JOIN work_members USING (telegram_id) WHERE login='p1-demo' AND role='director' AND status='active'").get()&&
+      db.prepare("SELECT 1 FROM work_password_accounts JOIN work_members USING (telegram_id) WHERE telegram_id='90001' AND role='director'").get()&&
       db.prepare('SELECT 1 FROM work_partner_demo WHERE id=1').get();
     if(!initialized)throw new Error('Pilot state must be empty');
   }else await seed();
+  if(partnerDemo) migratePartnerCase(db);
 } finally {
   db.close();
 }

@@ -11,6 +11,8 @@ import {Alerts,Dispatch} from '../../components/control-day';
 import {ObjectOverview,ObjectTabs,Field,Contact} from '../../components/object-overview';
 import {type DirectoryRow} from '../../components/work-company-directory';
 import WorkLogin from '../../components/work-login';
+import WorkThemeToggle from '../../components/work-theme-toggle';
+import type {CaseArea,PartnerCase} from '../../lib/partner-case';
 import WorkUpdate from "../../components/work-update";
 import WorkApp,{useP1App} from '../../components/work-app';
 import useMobileViewport from '../../hooks/use-mobile-viewport';
@@ -28,6 +30,7 @@ import WorkAssignments,{draftAssignments,assignmentFields,assignmentPayload,assi
 import {clientTypes,contactChannels,type ClientType,salesStages,executionStages,isOpenOrder,moscowDay,type WorkflowFields,type WorkTask} from '../../lib/workflow-shared';
 import {deferredSection} from '../../components/deferred-section';
 import './work.css';
+import './work-theme.css';
 
 const DirectorCenter=deferredSection(()=>import("../../components/director-center"));
 const CompanyDirectory=deferredSection(async()=>({default:(await import('../../components/work-company-directory')).CompanyDirectory}));
@@ -57,7 +60,7 @@ const WorkNotifications=deferredSection(()=>import('../../components/work-notifi
 const WorkClientConversation=deferredSection(()=>import('../../components/work-client-conversation'));
 
 const WorkOnecDemo=deferredSection(()=>import('../../components/work-onec-demo'));
-const WorkPartnerDemo=deferredSection(()=>import('../../components/work-partner-demo'));
+const WorkPartnerCase=deferredSection(async()=>({default:(await import('../../components/work-partner-case')).WorkPartnerCase}));
 function CalculatorPlaceholder(){
  const [attempted,setAttempted]=useState(false);
  return <section className="p1-panel">
@@ -102,7 +105,7 @@ function ReleaseForm({order,disabled,submit}:{order:Row;disabled:boolean;submit:
 }
 type Task=WorkTask&{assigneeName:string};
 type Event={id:string;orderId:string|null;action:string;result:string;at:string;actorName?:string};
-type Data={partnerDemo?:boolean;syncSales?:boolean;crmLive?:boolean;salesVersion?:number;taskObjects?:Pick<Row,"id"|"title"|"revision">[];pendingWorkshopReceipts?:number;inquiries:InquiryRow[];actor:Staff;orders:Row[];summary:Record<string,number>;staff:Staff[];audit:Event[];timeline:Event[];tasks:Task[];payments:{id:string;orderId:string;amount:number;at:string}[]};
+type Data={partnerCase?:PartnerCase;syncSales?:boolean;crmLive?:boolean;salesVersion?:number;taskObjects?:Pick<Row,"id"|"title"|"revision">[];pendingWorkshopReceipts?:number;inquiries:InquiryRow[];actor:Staff;orders:Row[];summary:Record<string,number>;staff:Staff[];audit:Event[];timeline:Event[];tasks:Task[];payments:{id:string;orderId:string;amount:number;at:string}[]};
 type Tab='Интеграция 1С'|'Табель сотрудников'|'SEO / AI-продвижение'|'Кабинет Феникса'|'Файлы CRM'|'Системный контроль'|'Telegram-чаты'|'Производители алюминиевого профиля'|'Рынок'|'Покупатели'|'Реквизиты'|'Почта'|'Мои заметки'|'Презентации'|'Приложение и вход'|'Партнёры по России'|'Переработчики'|'Маркетинг'|'Юридический отдел'|'Договоры'|'Задачи команды'|'Секретарь'|'Калькулятор'|'Календарь'|'Счета и реквизиты'|'Логистика'|'Водители'|'Счета бригад'|'Замеры'|'Поставщики'|'Материалы'|'Регламент'|'Хранение данных'|'Оборудование'|'Покраска и логистика'|'Справочники'|'Склад'|'Сотрудники'|'Цех'|'Монтаж объектов'|'Инженеры'|'Бухгалтерия'|'Монтажники'|'Обращения'|'Сегодня'|'Сделки'|'Задачи'|'Ещё'|'Клиенты'|'Команда'|'История'|'Биржа СПК';
 const labels:Record<string,string>={logistician:'Логист',marketing:'Маркетинг',lawyer:'Юрист',deputy:'Заместитель директора',director:'Руководитель',manager:'Менеджер',engineer:'Инженер',production:'Производство',installer:'Монтажник',accountant:'Бухгалтер',customer:'Заказчик биржи',partner:'Исполнитель биржи',pending:'Ожидает подключения'};
 const entrySections:Partial<Record<Tab,{preload:()=>void}>>={
@@ -161,7 +164,6 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  const [quote,setQuote]=useState('0'),[contract,setContract]=useState('0'),[payment,setPayment]=useState(''),[technical,setTechnical]=useState(''),[acceptance,setAcceptance]=useState(''),[note,setNote]=useState(''),[assignments,setAssignments]=useState<AssignmentDraft>(()=>draftAssignments({})),[newRoles,setNewRoles]=useState<Record<string,string>>({});
  const [assignmentBase,setAssignmentBase]=useState(''),[assignmentRevision,setAssignmentRevision]=useState(0),[assignmentConflict,setAssignmentConflict]=useState(false),[assignmentReturn,setAssignmentReturn]=useState<{id:string;title:string;tab:Tab}|null>(null);
  const [callbackSignal,setCallbackSignal]=useState<{period:CallbackPeriod;request:number}>();
- const [demoSource,setDemoSource]=useState<{id:string;client:string;subject:string}|null>(null);
  const [inquirySignal,setInquirySignal]=useState(0),[inquiryModal,setInquiryModal]=useState(false),[inquiryOpen,setInquiryOpen]=useState<{id:string;nonce:number}|null>(null);
  function newSalesInquiry(){setSelected(null);setQuick(false);setInquirySignal(v=>v+1)}
  function openSalesInquiry(id:string){setSelected(null);setInquiryOpen({id,nonce:Date.now()})}
@@ -537,9 +539,18 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  const homeTab=roleHome(role), tasksTab=hasObjectWorkspace?'Задачи':'Задачи команды';
  const installerAccess=supplierAccess||role==='engineer';
  const workshopAccess=['director','accountant','engineer','production'].includes(role),installationAccess=['director','manager','engineer','installer'].includes(role),historyAccess=role!=='engineer';
- const showPartnerDemo=!!data?.partnerDemo&&commercial&&!viewRole&&!partner&&!openCabinets;
+ const dossier=data?.partnerCase;
+ const dossierOrder=orders.find(o=>o.id===dossier?.id);
+ const sectionByArea:Record<CaseArea,Tab>={sales:'Сделки',engineering:'Инженеры',purchase:equipmentAccess?'Материалы':'Поставщики',stock:'Склад',production:'Цех',accounting:'Бухгалтерия',logistics:'Логистика',installation:'Монтаж объектов'};
+ const areaBySection:Partial<Record<Tab,CaseArea>>={Склад:'stock',Материалы:'purchase',Поставщики:'purchase',Цех:'production',Логистика:'logistics','Монтаж объектов':'installation',Монтажники:'installation'};
+ const allowedAreas:Record<CaseArea,boolean>={sales:commercial,engineering:engineeringAccess,purchase:equipmentAccess||supplierAccess,stock:stockAccess,production:workshopAccess,accounting:accountingAccess,logistics:logisticsAccess,installation:installationAccess};
+ function casePanel(area:CaseArea,expanded=false,inOrder=false){
+  if(!dossier||!allowedAreas[area])return null;
+  return <WorkPartnerCase key={dossier.id+area} dossier={dossier} area={area} expanded={expanded}
+   onObject={!inOrder&&dossierOrder?()=>{go('Сделки');setPipeline('execution');open(dossierOrder)}:undefined}
+   onNavigate={next=>{if(allowedAreas[next])go(sectionByArea[next])}} canNavigate={next=>allowedAreas[next]}/>;
+ }
  const sections: {title:string;items:{id:Tab;label:string;icon:typeof LayoutDashboard;show:boolean;count?:number}[]}[]=[
-  {title:'Демонстрация',items:[{id:'Демо ERP',label:'Демо ERP',icon:LayoutDashboard,show:showPartnerDemo}]},
   {title:'Рабочий день',items:[
    {id:'Telegram-чаты',label:'Telegram-чаты',icon:Mail,show:telegramChatAccess},
    {id:'Мои заметки',label:'Мои заметки',icon:ClipboardList,show:!external&&!viewRole},
@@ -645,11 +656,11 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
 
  {!partner&&!loading&&!openCabinets&&<WorkUpdate busy={busy||offline||modalActive} settings={tab==='Приложение и вход'&&me?.member.status==='active'}/>}
  {offline&&<p className="p1-error" role="status">Нет сети. Данные могут устареть. При восстановлении связи CRM обновит данные без повторной отправки изменений.</p>}
- <div className="p1-topbar">{me?.member.status==='active'&&<button className="p1-menu-toggle" aria-label="Открыть меню" aria-expanded={menuOpen} aria-controls="p1-work-menu" onClick={()=>setMenuOpen(true)}><Menu size={19}/><span>Меню</span></button>}<span><strong className="p1-company-mark">{partner?.name||'Производство №1'}</strong> <ChevronRight size={13}/><b>{me?.member.status==='active'?title:'Вход'}</b></span><div>{me&&!viewRole?<button className={'p1-account-toggle'+(role==='director'?' p1-lead-account':'')} aria-label={'Аккаунт · '+labels[me.member.role]} onClick={openAccount}><span className="p1-account-emblem" aria-hidden="true">{role==='director'?<ShieldCheck size={14}/>:<Users size={14}/>}</span><span>{labels[me.member.role]}</span><ChevronRight size={13} aria-hidden="true"/></button>:viewRole?<span>{labels[viewRole]}</span>:null}<button className="p1-icon" aria-label="Обновить данные" disabled={busy||!me} onClick={()=>refresh().catch(e=>setError(e.message))}><RefreshCw size={17}/></button></div></div>
+ <div className="p1-topbar">{me?.member.status==='active'&&<button className="p1-menu-toggle" aria-label="Открыть меню" aria-expanded={menuOpen} aria-controls="p1-work-menu" onClick={()=>setMenuOpen(true)}><Menu size={19}/><span>Меню</span></button>}<span><strong className="p1-company-mark">{partner?.name||'Производство №1'}</strong> <ChevronRight size={13}/><b>{me?.member.status==='active'?title:'Вход'}</b></span><div>{me&&!viewRole?<button className={'p1-account-toggle'+(role==='director'?' p1-lead-account':'')} aria-label={'Аккаунт · '+labels[me.member.role]} onClick={openAccount}><span className="p1-account-emblem" aria-hidden="true">{role==='director'?<ShieldCheck size={14}/>:<Users size={14}/>}</span><span>{labels[me.member.role]}</span><ChevronRight size={13} aria-hidden="true"/></button>:viewRole?<span>{labels[viewRole]}</span>:null}<WorkThemeToggle/><button className="p1-icon" aria-label="Обновить данные" disabled={busy||!me} onClick={()=>refresh().catch(e=>setError(e.message))}><RefreshCw size={17}/></button></div></div>
  {me?.member.status==='active'&&<nav className="p1-location-bar" aria-label="Навигация по CRM">
   <button className="p1-secondary" disabled={busy} onClick={navigationHistory.back}><ArrowLeft size={17}/>Назад</button>
   <button className="p1-secondary p1-nav-accent" aria-current={tab===homeTab?'page':undefined} disabled={busy} onClick={()=>go(homeTab)}><Home size={17}/>Главная</button>
-  {showPartnerDemo&&<button className="p1-primary" type="button" onClick={()=>{setDemoSource(null);go('Демо ERP')}}>Демо ERP</button>}
+  {commercial&&<button className="p1-secondary p1-nav-accent" aria-current={tab==='Сделки'&&!salesScreen?'page':undefined} onClick={()=>{go('Сделки');setPipeline('execution')}}><Factory size={17}/>Объекты</button>}
   {commercial&&<button className="p1-secondary p1-nav-accent" aria-current={salesScreen?'page':undefined} disabled={busy} onClick={()=>{setPipeline('sales');go('Сделки')}}><LayoutGrid size={17}/>Продажи</button>}<button className="p1-secondary p1-nav-accent" aria-current={tab==='Ещё'?'page':undefined} disabled={busy} onClick={()=>go('Ещё')}><LayoutGrid size={17}/>Все разделы</button>{!viewRole&&<button className="p1-secondary p1-shortcut-login" disabled={busy} onClick={()=>go('Приложение и вход')}><Monitor size={17}/>Вход в ярлык</button>}{!external&&<button className="p1-secondary p1-market-shortcut p1-nav-accent" aria-current={tab==='Рынок'?'page':undefined} disabled={busy} onClick={()=>go('Рынок')}><LayoutGrid size={17}/>Рынок</button>}
  </nav>}
  {me?.isOwner&&me.member.status==='active'&&(tab==='Сегодня'||tab==='Команда'||!!viewRole)&&<WorkRoleView role={viewRole} member={viewMember} members={team} busy={busy} onChange={switchView}/>}
@@ -726,6 +737,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  </section></div>
  <section className="p1-panel"><div className="p1-section-head"><div><span className="p1-eyebrow">ОБЪЕКТЫ</span><h2>В работе</h2></div><button className="p1-link" onClick={()=>showOrders('В работе')}>Открыть все <ArrowRight size={15}/></button></div>{activeOrders.length?<div className="p1-order-grid">{activeOrders.slice(0,6).map(orderCard)}</div>:<Empty title={orders.length?'Нет объектов в работе':commercial?'Начните с первого объекта':'Вам пока не назначены объекты'} text={commercial?'Клиент, параметры конструкций, ответственный и ближайшая задача будут в одной карточке.':role==='engineer'?'Руководитель или менеджер назначит вас инженером и передаст объект в исполнение.':'Руководитель назначает ответственных в карточке объекта на вкладке «Работа».'} action={commercial?<button className="p1-primary" onClick={create}><Plus size={17}/>Создать сделку</button>:undefined}/>}</section>
  </>}
+ {areaBySection[tab]&&casePanel(areaBySection[tab]!)}
  {tab==='Оборудование'&&equipmentAccess&&<WorkEquipment key={role+':'+viewMember} request={request} readOnly={!!viewRole}/>}
  {tab==='Логистика'&&logisticsAccess&&<WorkLogistics key={role+':'+viewMember} request={request} orders={orders} readOnly={!!viewRole} canUseWithoutOrder onCoating={()=>go('Покраска и логистика')} onDrivers={()=>go('Водители')}/>}
  {tab==='Водители'&&directoryAccess&&<WorkDirectory key={'drivers:'+role+':'+viewMember} request={request} readOnly={!!viewRole} driversOnly/>}
@@ -733,10 +745,10 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  {tab==='Покупатели'&&supplierAccess&&<WorkProcurementSuppliers key={'buyers:'+role+':'+viewMember} register="buyer" request={request} readOnly={!!viewRole}/>}
  {tab==='Поставщики'&&supplierAccess&&<WorkProcurementSuppliers key={'suppliers:'+role+':'+viewMember} request={request} readOnly={!!viewRole}/>}
  {tab==='Справочники'&&directoryAccess&&<WorkDirectory key={role+':'+viewMember} request={request} readOnly={!!viewRole}/>}
- {tab==='Склад'&&stockAccess&&role==='director'&&!viewRole&&!external&&<WorkProcurementPilot/>}
+ {tab==='Склад'&&stockAccess&&role==='director'&&!viewRole&&!external&&!dossier&&<WorkProcurementPilot/>}
  {tab==='Склад'&&stockAccess&&<WorkStock key={role+':'+viewMember} request={request} readOnly={!!viewRole} orders={orders} actorId={data.actor.id}/>}
  {tab==='Сотрудники'&&['director','accountant'].includes(role)&&<section className="p1-panel p1-ops-panel"><h2>Сотрудники компании</h2><div className="p1-ops-grid">{data.staff.map(member=><article className="p1-ops-card" key={member.id}><h3>{member.name}</h3><p>{labels[member.role]}</p></article>)}</div></section>}
- {tab==='Бухгалтерия'&&accountingAccess&&<><button className="p1-secondary" onClick={()=>go('Табель сотрудников')}>Табель сотрудников</button><button className="p1-secondary" onClick={()=>go('Счета бригад')}>Счета монтажных бригад</button><WorkAccounting key={role+':'+viewMember} request={request} onChange={refresh} readOnly={!!viewRole}/></>}
+ {tab==='Бухгалтерия'&&accountingAccess&&<><button className="p1-secondary" onClick={()=>go('Табель сотрудников')}>Табель сотрудников</button><button className="p1-secondary" onClick={()=>go('Счета бригад')}>Счета монтажных бригад</button><WorkAccounting renderOrder={id=>id===dossier?.id?casePanel('accounting',true):null} key={role+':'+viewMember} request={request} onChange={refresh} readOnly={!!viewRole}/></>}
 
  {tab==='Партнёры по России'&&role==='director'&&!viewRole&&<WorkPrivatePartners openWorkspace={ownerControls?setFullPartner:undefined} request={request} openPhoenix={ownerControls?()=>go('Кабинет Феникса'):undefined}/>}
  {tab==='Переработчики'&&role==='director'&&!viewRole&&<WorkProcessors request={request}/>}
@@ -762,7 +774,6 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
    go('Сегодня');setDirectory({rows,initialKey:key,title:match[1]==='glass-catalog-rows'?'Поставщики стекла':'Металлические двери'});
   }catch(e){setError((e as Error).message)}
  }} expenseOrders={!viewRole&&['director','engineer','accountant','manager'].includes(role)?orders:undefined} request={request} availableSections={availableSections.map(item=>item.id)} onNavigate={section=>go(section as Tab)}/>}
- {tab==='Демо ERP'&&showPartnerDemo&&<WorkPartnerDemo request={request} source={demoSource} onSales={()=>{setPipeline('sales');go('Сделки')}}/>}
  {tab==='Калькулятор'&&!external&&role!=='engineer'&&<CalculatorPlaceholder/>}
  {tab==='Мои заметки'&&!external&&<WorkCalendar notesOnly request={request} readOnly={!!viewRole} onOpen={()=>go('Календарь')}/>}
  {tab==='Календарь'&&<WorkCalendar key={role+':'+viewMember} initialDay={calendarDay} onTask={!external&&(!viewRole||me.isOwner)&&['director','engineer'].includes(role)?day=>openTeamTask(day,'Календарь'):undefined} request={request} readOnly={!!viewRole} onOpen={(id,day)=>{setCalendarDay(day);if(role==='logistician')go('Логистика');else if(id.startsWith('department:marketing:'))go('Маркетинг');else if(id.startsWith('department:lawyer:'))go('Юридический отдел');else if(id.startsWith('department:')){go('Задачи команды');setTeamTask({id:id.split(':').at(-1),returnTo:'Календарь'})}else if(id.startsWith('task:'))go('Задачи');else if(id.startsWith('visit:'))go('Монтажники');else if(id.startsWith('trip:'))go('Логистика');else if(id.startsWith('callback:'))go('Обращения');else if(id.startsWith('bill:'))go('Счета и реквизиты')}}/>}
@@ -787,12 +798,12 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  {(['all','individual','company','unspecified'] as const).map(segment=>{const rows=orders.filter(o=>segment==='all'||(o.clientType??'unspecified')===segment);return <button key={segment} className={'p1-metric '+(clientSegment===segment?'gold':'')} aria-pressed={clientSegment===segment} onClick={()=>setClientSegment(segment)}><span>{segment==='all'?'Все договоры':clientTypes[segment]}</span><strong>{money(rows.reduce((sum,o)=>sum+(o.contract??0),0))}</strong><small>Оплачено {money(rows.reduce((sum,o)=>sum+(o.paid??0),0))}</small></button>})}
  </section>
  <div className="p1-filters"><SearchBox value={search} onChange={setSearch} placeholder="Имя клиента, телефон или email"/></div><div className="p1-client-grid">{Object.values(orders.filter(o=>clientSegment==='all'||(o.clientType??'unspecified')===clientSegment).reduce<Record<string,Row[]>>((acc,o)=>{const key=(o.clientType??'unspecified')+'|'+(o.phone||o.email||o.client||o.id).toLowerCase().replace(/[\s()-]/g,'');(acc[key]??=[]).push(o);return acc},{})).filter(group=>[group[0].client,group[0].phone,group[0].email].join(' ').toLowerCase().includes(search.toLowerCase())).map(group=><section className="p1-client" key={group[0].id}><span className="p1-client-avatar">{(group[0].client||'К')[0]}</span><h3>{group[0].client}</h3><p>{clientTypes[group[0].clientType??'unspecified']} · {money(group.reduce((sum,o)=>sum+(o.contract??0),0))}</p><Contact phone={group[0].phone} email={group[0].email}/><div className="p1-client-orders">{group.map(o=><button key={o.id} onClick={()=>open(o)}>{o.title}<ChevronRight size={15}/></button>)}</div></section>)}</div>{!orders.length&&<Empty title="Клиенты появятся из карточек сделок" text="Добавьте клиента при создании первого объекта."/>}</>}
- {((tab==='Инженеры'&&engineeringAccess)||(tab==='Материалы'&&equipmentAccess))&&<><WorkEngineering taskCount={id=>tasks.filter(t=>t.orderId===id&&t.status==='open').length} renderTasks={id=>{
+ {((tab==='Инженеры'&&engineeringAccess)||(tab==='Материалы'&&equipmentAccess))&&<><WorkEngineering renderOrder={id=>id===dossier?.id?casePanel('engineering',true):null} taskCount={id=>tasks.filter(t=>t.orderId===id&&t.status==='open').length} renderTasks={id=>{
    const mine=tasks.filter(t=>t.orderId===id);
    return <section><div className="p1-section-head p1-in-card"><h3>Задачи по объекту</h3>
    {!viewRole&&taskOrders.some(o=>o.id===id)&&<button className="p1-primary" onClick={()=>addTask(id)}>＋ Задача</button>}</div>
    {mine.length?mine.map(taskRow):<p>У вас нет задач по этому объекту.</p>}</section>
-  }} receiptOwner={viewRole==='engineer'&&me.isOwner?{id:me.member.id,request:(path,body)=>request(path,body,true)}:undefined} uploadAsOwner={viewRole==='engineer'&&me.isOwner?form=>request('engineering-file-upload',form,true):undefined} key={tab+':'+role+':'+viewMember} role={role} onCrewDirectory={openCrewDirectory} initialCoordinationId={crewReturn} onSchedule={go} onWorkshop={section=>{setWorkshopTab(section);go('Цех')}} initialSection={tab==='Материалы'?'requests':role==='engineer'?'objects':'drawing'} actorId={data.actor.id} staff={data.staff} request={request} onChange={refresh} readOnly={!!viewRole}/></>}
+  }} receiptOwner={viewRole==='engineer'&&me.isOwner?{id:me.member.id,request:(path,body)=>request(path,body,true)}:undefined} uploadAsOwner={viewRole==='engineer'&&me.isOwner?form=>request('engineering-file-upload',form,true):undefined} key={tab+':'+role+':'+viewMember} role={role} onCrewDirectory={openCrewDirectory} initialCoordinationId={crewReturn} onSchedule={go} onWorkshop={section=>{setWorkshopTab(section);go('Цех')}} initialSection={tab==='Материалы'?'requests':role==='engineer'||dossier?'objects':'drawing'} actorId={data.actor.id} staff={data.staff} request={request} onChange={refresh} readOnly={!!viewRole}/></>}
  {tab==='Табель сотрудников'&&accountingAccess&&<WorkTimesheet key={role+':'+viewMember} request={request} readOnly={!!viewRole}/>}
  {tab==='Цех'&&workshopAccess&&<WorkWorkshop key={role+':'+viewMember+':'+workshopTab} request={request} readOnly={!!viewRole} canSeeTimesheet={['director','accountant','engineer'].includes(role)} initialTab={workshopTab}
   saveAsOwner={me.isOwner&&viewRole==='engineer'?contact=>request('workshop-contact-save',contact,true):undefined}/>}
@@ -880,7 +891,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
 
   <button className="p1-secondary" disabled={busy} onClick={signOut}>Сменить аккаунт</button>
  </Modal>}
- {commercial&&data&&<WorkInquiries onPartnerDemo={showPartnerDemo?row=>{setDemoSource({id:row.id,client:row.client,subject:row.subject});go('Демо ERP')}:undefined} hideConversation={!!viewRole||!!partner} key={draftScope} draftScope={draftScope} slot={inquirySlot} manager={role==='manager'&&!viewRole?data.actor.id:''} request={request} callbackSignal={callbackSignal} openSignal={inquiryOpen} rows={data.inquiries||[]} orders={orders} visible={tab==='Обращения'} createSignal={inquirySignal} busy={busy} error={error} act={act} onClear={()=>{setError('');setNotice('')}} onModalChange={setInquiryModal} onOpenOrder={id=>{const o=currentData.current?.orders.find(o=>o.id===id);if(o){go('Сделки');open(o)}}}/>}
+ {commercial&&data&&<WorkInquiries hideConversation={!!viewRole||!!partner} key={draftScope} draftScope={draftScope} slot={inquirySlot} manager={role==='manager'&&!viewRole?data.actor.id:''} request={request} callbackSignal={callbackSignal} openSignal={inquiryOpen} rows={data.inquiries||[]} orders={orders} visible={tab==='Обращения'} createSignal={inquirySignal} busy={busy} error={error} act={act} onClear={()=>{setError('');setNotice('')}} onModalChange={setInquiryModal} onOpenOrder={id=>{const o=currentData.current?.orders.find(o=>o.id===id);if(o){go('Сделки');open(o)}}}/>}
  {quick&&<Modal title="Добавить" onClose={()=>setQuick(false)} busy={busy}><div className="p1-quick">{commercial&&<MoreCard title="Записать звонок" text="Клиент, запрос и дата перезвона" icon={<Phone/>} onClick={newInquiry}/>} {commercial&&<MoreCard title="Сделку и клиента" text="Новый объект в рабочей базе" icon={<LayoutGrid/>} onClick={create}/>}<MoreCard title="Задачу сотруднику" text="Поручение и срок, можно без объекта" icon={<CheckCheck/>} onClick={()=>go('Задачи команды')}/><MoreCard title="Напоминание" text="Событие в вашем календаре" icon={<CalendarDays/>} onClick={()=>go('Календарь')}/>{['director','manager','accountant','lawyer'].includes(role)&&<MoreCard title="Документ" text="Договор, КП, счёт или акт" icon={<FileSpreadsheet/>} onClick={()=>go('Юридический отдел')}/>}</div></Modal>}
  {editor&&<Modal title={editor==='create'?'Новая сделка':'Клиент и объект'} onClose={()=>setEditor(null)} busy={busy} error={error}>
  {editor==='create'&&<CardDraft scope={draftScope} kind="order" id={requestId} form={form} disabled={busy} reset={()=>openDeal(true)}/>}
@@ -900,7 +911,10 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  </form></Modal>}
  {taskComposer&&<Modal title="Новая задача" onClose={()=>setTaskComposer(false)} busy={busy} error={error}><form className="p1-form" onSubmit={async e=>{e.preventDefault();const o=taskOrders.find(o=>o.id===taskOrder);if(!o){setError("Объект недоступен. Обновите данные.");return;}const r=await act('task-create',{orderId:o.id,id:taskId,title:taskTitle,due:taskDue+':00+03:00',assigneeId:assignee,revision:o.revision},'Задача поставлена');if(r)setTaskComposer(false)}}><label>Объект<select required value={taskOrder} onChange={e=>{setTaskOrder(e.target.value);setAssignee(data?.actor.id||'')}}>{taskOrders.map(o=><option key={o.id} value={o.id}>{o.title}</option>)}</select></label><FormInput label="Что нужно сделать" value={taskTitle} onChange={setTaskTitle} required maxLength={300} placeholder="Например, согласовать замер с клиентом"/><FormInput label="Срок, московское время" type="datetime-local" value={taskDue} onChange={setTaskDue} required/><label>Исполнитель<select required value={assignee} onChange={e=>setAssignee(e.target.value)}><option value={data?.actor.id}>{me?.member.name} · я</option>{commercial&&data?.staff.filter(s=>s.id!==data.actor.id&&(()=>{const o=orders.find(o=>o.id===taskOrder);return o&&[o.managerId,o.engineerId,o.productionId,o.installerId].includes(s.id)})()).map(s=><option key={s.id} value={s.id}>{s.name} · {labels[s.role]}</option>)}</select></label><button className="p1-primary p1-wide" disabled={busy}>Поставить задачу<Plus size={17}/></button></form></Modal>}
  {completing&&<Modal title="Результат задачи" onClose={()=>setCompleting(null)} busy={busy} error={error}><p className="p1-dialog-subtitle">{completing.title}</p><form className="p1-form" onSubmit={async e=>{e.preventDefault();const o=taskOrders.find(o=>o.id===completing.orderId);if(!o)return;const r=await act('task-complete',{orderId:o.id,taskId:completing.id,taskRevision:completing.revision,revision:o.revision,result},'Задача выполнена');if(r)setCompleting(null)}}><label>Что сделано<textarea required maxLength={1000} rows={4} value={result} onChange={e=>setResult(e.target.value)} placeholder="Зафиксируйте результат и договорённости"/></label><button className="p1-primary p1-wide" disabled={busy}>Завершить задачу<Check size={17}/></button></form></Modal>}
- {order&&!editor&&!taskComposer&&!completing&&<Modal title={order.title} subtitle={order.id} onClose={()=>setSelected(null)} busy={busy} error={error} wide chat={commercial&&!viewRole&&!partner?<WorkClientConversation key={order.id} request={request} kind="order" id={order.id} readOnly={openCabinets}/>:undefined}>
+ {order&&!editor&&!taskComposer&&!completing&&<Modal title={order.title} subtitle={order.id} onClose={()=>setSelected(null)} busy={busy} error={error} wide chat={commercial&&!viewRole&&!partner?<WorkClientConversation key={order.id} request={request} kind="order" id={order.id} readOnly={openCabinets||order.id===dossier?.id}/>:undefined}>
+ {order.id===dossier?.id?<>{casePanel(role==='engineer'?'engineering':role==='accountant'?'accounting':role==='production'?'production':role==='installer'?'installation':'sales',true,true)}
+  {commercial&&<button className="p1-link" type="button" onClick={()=>openSalesInquiry(dossier.inquiryId)}>Исходное обращение CRM</button>}
+ </>:<>
  <div className="p1-card-subtitle"><span>{order.client||order.system}</span>{commercial&&<button className="p1-link" disabled={busy} onClick={()=>edit(order)}>Изменить</button>}</div>
  <ObjectTabs active={cardTab} change={setCardTab} history={historyAccess} count={tasks.filter(task=>task.orderId===order.id&&task.status==='open').length}/>
  {cardTab==='Обзор'&&<>
@@ -939,6 +953,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  </>}
  {cardTab==='История'&&historyAccess&&<><form className="p1-form" onSubmit={async e=>{e.preventDefault();if(await act('note',{orderId:order.id,text:note,revision:order.revision},'Комментарий сохранён'))setNote('')}}><label>Комментарий по объекту<textarea required rows={3} maxLength={1500} value={note} onChange={e=>setNote(e.target.value)} placeholder="Договорённости, замечания или результат разговора"/></label><button className="p1-secondary p1-wide" disabled={busy}>Добавить в историю</button></form><div className="p1-timeline">{data?.timeline.filter(e=>e.orderId===order.id).map(e=><EventRow key={e.id} event={e}/>)}</div></>}
  {notice&&!(cardTab==='Работа'&&notice==='Ответственные сохранены')&&<div className="p1-success" role="status"><Check size={17}/>{notice}</div>}
+ </>}
  </Modal>}
  {rescheduling&&<Modal title="Перенести срок задачи" onClose={()=>setRescheduling(null)} busy={busy} error={error}>
  <p className="p1-dialog-subtitle">{rescheduling.title}</p>
