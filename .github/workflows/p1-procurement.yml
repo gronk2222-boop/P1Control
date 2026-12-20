@@ -1,0 +1,41 @@
+name: P1 procurement pilot
+on:
+  push:
+    branches: [erp/procurement-stock]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  erpnext-procurement:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m py_compile foundation/erp/procurement_scenario.py
+      - name: Start disposable ERPNext
+        run: |
+          bash foundation/pilot.sh init up -d backend
+          for i in {1..120}; do
+            if curl -fsS -H 'X-Frappe-Site-Name: pilot.localhost' http://127.0.0.1:18090/api/method/frappe.ping; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Verify real purchase, receipt, stock reservation, and replay
+        run: |
+          key="$(cat /proc/sys/kernel/random/uuid)"
+          for attempt in 1 2; do
+            bash foundation/pilot.sh exec -T -e P1_PROCUREMENT_PILOT=1 -e "P1_PROCUREMENT_RUN_ID=$key" backend env/bin/python - < foundation/erp/procurement_scenario.py | tee "procurement-$attempt.log"
+          done
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          first, second = [json.loads(Path(f"procurement-{i}.log").read_text().splitlines()[-1]) for i in (1, 2)]
+          assert first.pop("replay") is False
+          assert second.pop("replay") is True
+          assert first == second, (first, second)
+          assert (first["initial"], first["shortage"], first["on_hand"], first["reserved"], first["available"]) == (2, 4, 6, 6, 0)
+          print("Confirmed the real ERPNext document IDs, stock, and duplicate-free replay")
+          PY
+      - name: Pilot diagnostic logs
+        if: failure()
+        run: bash foundation/pilot.sh logs --tail=80 site backend mariadb || true
