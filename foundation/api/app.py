@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from psycopg.types.json import Jsonb
 
 from database import connect
-from crm_api import router as crm_router
+from crm_api import router as crm_router, trusted as crm_trusted
 from erpnext import ERPNext
 
 app = FastAPI(title="P1 Foundation")
@@ -183,9 +183,8 @@ def get_procurement_spec(deal_id: str, spec_id: UUID, actor: Actor):
         return row
 
 
-@app.get("/procurement/pilot/latest")
-def procurement_pilot_latest(actor: Actor):
-    require_role(actor, {"director"}, "procurement.pilot.read", "latest")
+@app.get("/crm/procurement-pilot/latest", dependencies=[Depends(crm_trusted)])
+def procurement_pilot_latest():
     evidence_file = os.environ.get("P1_PROCUREMENT_EVIDENCE_FILE")
     if not evidence_file:
         raise HTTPException(503, "Procurement pilot is disabled")

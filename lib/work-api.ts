@@ -497,6 +497,11 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
    if(!internal||viewing||partnerPreview||openCabinetMemberIds.has(member.telegram_id))throw new Denied(403);
    return reply({id:actorId(member.telegram_id),role:member.role});
   }
+  if(req.method==='GET'&&route==='procurement-pilot'){
+   if(!internal||viewing||partnerPreview||member.role!=='director'||openCabinetMemberIds.has(member.telegram_id))throw new Denied(403);
+   if(!config.crmStore)throw new Denied(503,'Тестовый контур закупок не подключён');
+   return reply(await crmStore(config.crmStore,'/procurement-pilot/latest'));
+  }
   if(route==='speed'){
    if(!internal||viewing||partnerPreview)throw new Denied(403);
    if(req.method==='GET'&&isOwner)return reply(await speedReport(db));

@@ -56,6 +56,7 @@ const WorkInstallers=deferredSection(()=>import('../../components/work-installer
 const WorkNotifications=deferredSection(()=>import('../../components/work-notifications'));
 const WorkClientConversation=deferredSection(()=>import('../../components/work-client-conversation'));
 
+const WorkOnecDemo=deferredSection(()=>import('../../components/work-onec-demo'));
 function CalculatorPlaceholder(){
  const [attempted,setAttempted]=useState(false);
  return <section className="p1-panel">
@@ -101,7 +102,7 @@ function ReleaseForm({order,disabled,submit}:{order:Row;disabled:boolean;submit:
 type Task=WorkTask&{assigneeName:string};
 type Event={id:string;orderId:string|null;action:string;result:string;at:string;actorName?:string};
 type Data={syncSales?:boolean;crmLive?:boolean;salesVersion?:number;taskObjects?:Pick<Row,"id"|"title"|"revision">[];pendingWorkshopReceipts?:number;inquiries:InquiryRow[];actor:Staff;orders:Row[];summary:Record<string,number>;staff:Staff[];audit:Event[];timeline:Event[];tasks:Task[];payments:{id:string;orderId:string;amount:number;at:string}[]};
-type Tab='Табель сотрудников'|'SEO / AI-продвижение'|'Кабинет Феникса'|'Файлы CRM'|'Системный контроль'|'Telegram-чаты'|'Производители алюминиевого профиля'|'Рынок'|'Покупатели'|'Реквизиты'|'Почта'|'Мои заметки'|'Презентации'|'Приложение и вход'|'Партнёры по России'|'Переработчики'|'Маркетинг'|'Юридический отдел'|'Договоры'|'Задачи команды'|'Секретарь'|'Калькулятор'|'Календарь'|'Счета и реквизиты'|'Логистика'|'Водители'|'Счета бригад'|'Замеры'|'Поставщики'|'Материалы'|'Регламент'|'Хранение данных'|'Оборудование'|'Покраска и логистика'|'Справочники'|'Склад'|'Сотрудники'|'Цех'|'Монтаж объектов'|'Инженеры'|'Бухгалтерия'|'Монтажники'|'Обращения'|'Сегодня'|'Сделки'|'Задачи'|'Ещё'|'Клиенты'|'Команда'|'История'|'Биржа СПК';
+type Tab='Интеграция 1С'|'Табель сотрудников'|'SEO / AI-продвижение'|'Кабинет Феникса'|'Файлы CRM'|'Системный контроль'|'Telegram-чаты'|'Производители алюминиевого профиля'|'Рынок'|'Покупатели'|'Реквизиты'|'Почта'|'Мои заметки'|'Презентации'|'Приложение и вход'|'Партнёры по России'|'Переработчики'|'Маркетинг'|'Юридический отдел'|'Договоры'|'Задачи команды'|'Секретарь'|'Калькулятор'|'Календарь'|'Счета и реквизиты'|'Логистика'|'Водители'|'Счета бригад'|'Замеры'|'Поставщики'|'Материалы'|'Регламент'|'Хранение данных'|'Оборудование'|'Покраска и логистика'|'Справочники'|'Склад'|'Сотрудники'|'Цех'|'Монтаж объектов'|'Инженеры'|'Бухгалтерия'|'Монтажники'|'Обращения'|'Сегодня'|'Сделки'|'Задачи'|'Ещё'|'Клиенты'|'Команда'|'История'|'Биржа СПК';
 const labels:Record<string,string>={logistician:'Логист',marketing:'Маркетинг',lawyer:'Юрист',deputy:'Заместитель директора',director:'Руководитель',manager:'Менеджер',engineer:'Инженер',production:'Производство',installer:'Монтажник',accountant:'Бухгалтер',customer:'Заказчик биржи',partner:'Исполнитель биржи',pending:'Ожидает подключения'};
 const entrySections:Partial<Record<Tab,{preload:()=>void}>>={
  'Логистика':WorkLogistics,'Сделки':WorkSales,'Юридический отдел':WorkLegal,'Маркетинг':WorkDepartments,
@@ -576,6 +577,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
    {id:'Партнёры по России',label:'Партнёры РФ',icon:Users,show:role==='director'&&!viewRole},
    {id:'Переработчики',label:'Переработчики РФ',icon:Factory,show:role==='director'&&!viewRole},
    {id:'Юридический отдел',label:'Юридический отдел',icon:ShieldCheck,show:legalAccess},
+   {id:'Интеграция 1С',label:'Интеграция 1С',icon:FileSpreadsheet,show:!external&&role==='director'&&!viewRole},
    {id:'Реквизиты',label:'Реквизиты',icon:FileSpreadsheet,show:!external},
    {id:'Почта',label:'Почта',icon:Mail,show:!external},
    {id:'Счета и реквизиты',label:'Счета и реквизиты',icon:FileSpreadsheet,show:hasBillingAccess(role)},
@@ -596,7 +598,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  if(role==='logistician')for(const group of sections)for(const item of group.items)item.show&&=['Логистика','Календарь','Секретарь','Мои заметки'].includes(item.id);
  if(partner)for(const group of sections)for(const item of group.items)item.show&&=partnerTabs.has(item.id);
  const availableSections=sections.flatMap(g=>g.items).filter(i=>i.show);
- const homeShortcuts=([...(supplierAccess?['Поставщики','Покупатели'] as const:[]),...(!external?['Реквизиты','Почта'] as const:[]),...preferred,...(['Производители алюминиевого профиля','Партнёры по России','Переработчики'] as const)]).filter(id=>id!=='Календарь').map(id=>availableSections.find(i=>i.id===id)).filter((i):i is typeof availableSections[number]=>!!i);
+ const homeShortcuts=([...(supplierAccess?['Поставщики','Покупатели'] as const:[]),...(!external?['Интеграция 1С','Реквизиты','Почта'] as const:[]),...preferred,...(['Производители алюминиевого профиля','Партнёры по России','Переработчики'] as const)]).filter(id=>id!=='Календарь').map(id=>availableSections.find(i=>i.id===id)).filter((i):i is typeof availableSections[number]=>!!i);
  const sectionAliases:Record<string,string>={'Реквизиты':'инн кпп банк расчётный счет реквизиты компании','Почта':'email отправить письмо клиенту','Юридический отдел':'документы договор договоры акты nda кп','Материалы':'закупки закупка заявки расходники','Склад':'товары остатки накладные приход','Счета и реквизиты':'оплата банк инн счёт счет','Покраска и логистика':'покраска ral цвет предложения','Цех':'работники сотрудники производство завод','Инженеры':'чертежи раскрой спецификации каталоги профиль системы','Переработчики':'архив заводы компании','Партнёры по России':'партнеры личные nda','Монтажники':'бригады исполнители выезды','Замеры':'замерщики выезд','Календарь':'напоминания события сроки','Секретарь':'бот голос поручения'};
  function sectionButtons(query=''){
   return sections.map(({title,items})=>{const visible=items.filter(item=>item.show&&(!query||[item.label,title,item.id,sectionAliases[item.id]].join(' ').toLowerCase().includes(query.trim().toLowerCase())));return !!visible.length&&<section key={title} className="p1-nav-group" aria-label={title}>
@@ -758,6 +760,7 @@ function Workspace({partner,onExit}:{partner?:PartnerWorkspace;onExit?:()=>void}
  {tab==='Калькулятор'&&!external&&role!=='engineer'&&<CalculatorPlaceholder/>}
  {tab==='Мои заметки'&&!external&&<WorkCalendar notesOnly request={request} readOnly={!!viewRole} onOpen={()=>go('Календарь')}/>}
  {tab==='Календарь'&&<WorkCalendar key={role+':'+viewMember} initialDay={calendarDay} onTask={!external&&(!viewRole||me.isOwner)&&['director','engineer'].includes(role)?day=>openTeamTask(day,'Календарь'):undefined} request={request} readOnly={!!viewRole} onOpen={(id,day)=>{setCalendarDay(day);if(role==='logistician')go('Логистика');else if(id.startsWith('department:marketing:'))go('Маркетинг');else if(id.startsWith('department:lawyer:'))go('Юридический отдел');else if(id.startsWith('department:')){go('Задачи команды');setTeamTask({id:id.split(':').at(-1),returnTo:'Календарь'})}else if(id.startsWith('task:'))go('Задачи');else if(id.startsWith('visit:'))go('Монтажники');else if(id.startsWith('trip:'))go('Логистика');else if(id.startsWith('callback:'))go('Обращения');else if(id.startsWith('bill:'))go('Счета и реквизиты')}}/>}
+ {tab==='Интеграция 1С'&&!external&&role==='director'&&!viewRole&&<WorkOnecDemo/>}
  {(tab==='Реквизиты'||tab==='Почта')&&!external&&<WorkCorporateMail key={tab+':'+role+':'+viewMember} request={request} mode={tab==='Реквизиты'?'requisites':'mail'} readOnly={!!viewRole}/>}
  {tab==='Счета и реквизиты'&&hasBillingAccess(role)&&<WorkBilling key={role+':'+viewMember} request={request} readOnly={!!viewRole}/>}
  {tab==='Счета бригад'&&accountingAccess&&<WorkInstallers key={'invoices:'+role+':'+viewMember} request={request} orders={orders} role={role} onChange={refresh} readOnly={!!viewRole} invoiceRegister/>}
