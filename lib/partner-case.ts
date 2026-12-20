@@ -91,7 +91,7 @@ export function buildPartnerCase(state:DemoState):PartnerCase{
 
  // Keep the original synthetic ledger. Its reservation before the purchase comes from demo opening stock.
  const movements:CaseMovement[]=[];
- function movement(line:DemoLine,at:string,quantity:number,sku:string,document:string,description:string,orderId=order!.id){
+ function movement(line:DemoLine,at:string,quantity:number,sku:string,document:string,description:string,orderId=partnerCaseId){
   const item=demoItems[line.item];
   movements.push({id:'partner-case-move-'+(movements.length+1),sku,item:item.name,unit:item.unit,at,quantity,document,description,orderId});
  }

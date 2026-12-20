@@ -87,5 +87,5 @@ jobs:
         if: failure()
         run: |
           tail -80 demo-launch.log || true
-          tail -30 old-demo.log migrated-demo.log restarted-demo.log || true
+          tail -n 30 old-demo.log migrated-demo.log restarted-demo.log || true
           tail -80 .wrangler/p1-pilot-partner-demo/server.log || true

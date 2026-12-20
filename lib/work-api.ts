@@ -814,7 +814,9 @@ export async function handleWork(req:Request,path:string[],db:D1Database,config:
    return Promise.all(orders.map(async order=>{
     const visits=new Set((state.installationVisits||[]).filter(v=>v.orderId===order.id&&v.kind!=='measurement'&&v.status!=='cancelled').map(v=>v.id));
     const mount=installationFiles.filter(f=>visits.has(f.record_id)).map(f=>({id:f.id,name:f.name,path:'measurement-file/'+f.id}));
-    return accountingObject(order,engineering,records,files,mount,(await packStatus(order,pack)).missing.filter(label=>label!=='Акт выполненных работ'));
+    const card=accountingObject(order,engineering,records,files,mount,(await packStatus(order,pack)).missing.filter(label=>label!=='Акт выполненных работ'));
+    if(config.partnerDemo&&order.id===partnerCaseId)return {...card,status:'ДЕМО · '+card.status,actions:[],canWrite:false};
+    return card;
    }));
   }
   if(req.method==='POST'&&route==='team-review-settings'){if(!isOwner)throw new Denied();const b=await parseBody(req);exact(b,['enabled']);if(typeof b.enabled!=='boolean')throw new Denied(400);if(b.enabled)throw new Denied(403,'Доступ предоставляется только по назначенной руководителем роли');state.teamReviewEnabled=false;record(state,actor,'team-review-settings',null,b.enabled?'Включён общий доступ внутренних сотрудников':'Восстановлены ограничения рабочих ролей');await persist();return reply({enabled:b.enabled});}

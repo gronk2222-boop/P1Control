@@ -1,5 +1,6 @@
 """Browser acceptance for the ordinary local P1Control launcher."""
 import os
+import re
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -30,7 +31,11 @@ def login(page):
 def cabinet(page, name):
     nav = page.get_by_role("navigation", name="Навигация по CRM")
     nav.get_by_role("button", name="Все разделы", exact=True).click()
-    page.get_by_role("button", name=name, exact=False).filter(visible=True).first.click()
+    directory = page.locator(".p1-all-sections")
+    expect(directory).to_be_visible(timeout=12000)
+    directory.get_by_role("searchbox", name="Найти раздел").fill(name)
+    directory.get_by_role("button", name=name, exact=False).first.click()
+    expect(directory).to_have_count(0)
 
 
 def dossier(page):
@@ -89,7 +94,21 @@ with sync_playwright() as pw:
         assert mobile.locator(".p1-auth-orbit-a").evaluate("(el) => getComputedStyle(el).animationName") == "none"
         if width == 390:
             shot(mobile, "02-login-mobile")
+            mobile.get_by_role("button", name="Включить тёмную тему").click()
+            expect(mobile.locator("html")).to_have_attribute("data-p1-theme", "dark")
+            mobile.get_by_role("button", name="Включить светлую тему").click()
+            mobile.reload()
+            expect(mobile.locator("html")).to_have_attribute("data-p1-theme", "light")
         mobile.close()
+
+    animated = browser.new_page(viewport={"width": 1200, "height": 800}, reduced_motion="no-preference")
+    animated.goto(base + "/work?section=sales")
+    visual = animated.locator(".p1-auth-visual")
+    expect(animated.get_by_label("Логин или почта")).to_be_enabled()
+    visual.hover(position={"x": 40, "y": 60})
+    expect(visual).to_have_attribute("style", re.compile(r"--p1-auth-x:"))
+    assert visual.locator(".p1-auth-orbit-a").evaluate("(el) => getComputedStyle(el).animationName") == "p1-auth-breathe"
+    animated.close()
 
     login(page)
     nav = page.get_by_role("navigation", name="Навигация по CRM")
