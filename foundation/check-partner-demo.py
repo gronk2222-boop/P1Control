@@ -35,6 +35,9 @@ with sync_playwright() as pw:
     expect(mobile.get_by_label("Логин или почта")).to_be_visible()
     assert mobile.locator("main.p1-auth").bounding_box()["width"] == 390
     assert mobile.evaluate("document.documentElement.scrollWidth") == 390
+    visual = mobile.locator(".p1-auth-visual").bounding_box()
+    content = mobile.locator(".p1-auth-content").bounding_box()
+    assert content["width"] == 390 and content["y"] >= visual["y"] + visual["height"] - 1
     shot(mobile, "02-login-mobile")
     mobile.close()
 
@@ -73,9 +76,36 @@ with sync_playwright() as pw:
             doc.get_by_role("button", name="Скачать документ").click()
         output = Path(downloaded.value.path()).read_text()
         assert "ДЕМО" in output and "Итого" in output
+        if label == "Договор поставки":
+            expect(doc).to_contain_text("Условия учебной поставки")
+            assert "Условия учебной поставки" in output
         if label == "Счёт-фактура":
             shot(page, "04-invoice")
+            page.evaluate("""() => {
+                const open = window.open.bind(window);
+                window.open = (...args) => {
+                    const view = open(...args);
+                    if (view) view.print = () => { view.document.body.dataset.printRequested = 'yes'; };
+                    return view;
+                };
+            }""")
+            with page.expect_popup() as printed:
+                doc.get_by_role("button", name="Печать", exact=True).click()
+            print_view = printed.value
+            expect(print_view.locator("body")).to_have_attribute("data-print-requested", "yes")
+            expect(print_view.get_by_role("heading", name="Счёт-фактура", exact=False)).to_be_visible()
+            print_view.close()
+            doc.get_by_role("button", name="ДЕМО-СЧ-", exact=False).click()
+            doc = page.get_by_role("dialog", name="Счёт на оплату")
+            expect(doc).to_contain_text("Оплачено в демо")
         doc.get_by_role("button", name="Закрыть документ").click()
+
+    page.get_by_role("button", name="Новая демозаявка").click()
+    page.get_by_label("Учебный клиент").fill("ДЕМО · Вторая заявка")
+    page.get_by_label("Название объекта").fill("Учебный офис")
+    page.get_by_role("button", name="Создать демозаявку").click()
+    expect(card).to_contain_text("Учебный офис")
+    expect(card.get_by_role("button", name="Квалифицировать заявку")).to_be_visible()
 
     page.reload()
     open_demo(page)
@@ -87,5 +117,16 @@ with sync_playwright() as pw:
     for name in ("Склад", "Закупки", "Производство", "Логистика", "Документы"):
         demo_tabs.get_by_role("button", name=name, exact=True).click()
         expect(page.get_by_role("heading", name="Учебный склад" if name == "Склад" else name + " · ДЕМО")).to_be_visible()
+    page.get_by_role("button", name="Все разделы", exact=True).first.click()
+    page.get_by_role("button", name="Интеграция 1С", exact=False).first.click()
+    simulator = page.get_by_role("button", name="Прогнать в имитаторе")
+    simulator.click()
+    expect(page.get_by_role("status")).to_contain_text("Принято локальным имитатором")
+    simulator.click()
+    expect(page.get_by_role("status")).to_contain_text("Повтор распознан")
+    page.get_by_role("button", name="Все разделы", exact=True).first.click()
+    page.get_by_role("button", name="Калькулятор СПК", exact=False).first.click()
+    page.get_by_role("button", name="Рассчитать", exact=True).click()
+    expect(page.get_by_role("status")).to_contain_text("Расчёт пока недоступен")
     browser.close()
-    print("Partner demo: login desktop/mobile, CRM lead and chat, shipment, one invoice, documents, reload OK")
+    print("Partner demo: login desktop/mobile, CRM chat, both lead forms, shipment, single invoice, download and print, reload, 1C and calculator OK")

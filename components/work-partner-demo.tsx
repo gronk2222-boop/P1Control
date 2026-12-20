@@ -23,6 +23,12 @@ const milestoneKeys=[
  {start:'shipping',end:'shipped',label:'Логистика и СФ'},
 ] as const;
 const orderOfStages=Object.keys(demoStages);
+const emptyLead={customer:'',project:'',quantity:'2'};
+const contractTerms=[
+ 'П1 Демо изготавливает и передаёт оконные блоки по спецификации ниже.',
+ 'В сценарии менеджер отмечает учебную оплату перед резервированием сырья.',
+ 'Учебная поставка считается выполненной после подтверждения отгрузки в P1 ERP.',
+];
 
 function printDocument(order:DemoOrder,doc:DemoDocument){
  const escape=(value:string)=>value.replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
@@ -33,6 +39,7 @@ function printDocument(order:DemoOrder,doc:DemoDocument){
   '<p>Учебная организация «П1 Демо»</p><p>Клиент: '+escape(order.customer)+'</p><p>Объект: '+escape(order.project)+'</p>'+
   '<p>Сценарий: '+escape(order.id)+'</p><table><thead><tr><th>Позиция</th><th>Кол-во</th></tr></thead><tbody>'+table+'</tbody></table>'+
   (doc.totalMinor!==undefined?'<p>Без НДС: '+money(doc.subtotalMinor!)+' · Учебный НДС 22%: '+money(doc.taxMinor!)+'</p><h2>Итого '+money(doc.totalMinor)+'</h2>':'')+
+  (doc.kind==='contract'?'<h2>Условия учебной поставки</h2><ol>'+contractTerms.map(term=>'<li>'+escape(term)+'</li>').join('')+'</ol>':'')+
   '<p>Связанные документы: '+(doc.related.map(escape).join(', ')||'—')+'</p></html>';
 }
 function download(order:DemoOrder,doc:DemoDocument){
@@ -58,6 +65,7 @@ export default function WorkPartnerDemo({request,source,onSales}:{request:Reques
  const [data,setData]=useState<DemoState|null>(null);
  const [selected,setSelected]=useState('');
  const [tab,setTab]=useState<Tab>('Заказы');
+ const [activeSource,setActiveSource]=useState(source);
  const [editing,setEditing]=useState(!!source);
  const [form,setForm]=useState({customer:source?.client??'',project:source?.subject??'',quantity:'2'});
  const [docId,setDocId]=useState('');
@@ -93,24 +101,25 @@ export default function WorkPartnerDemo({request,source,onSales}:{request:Reques
  const stock=data?demoStock(data):[];
  const status=order?orderOfStages.indexOf(order.stage):-1;
  function reveal(id:string){setSelected(id);setTab('Заказы');}
+ function newLead(){setActiveSource(null);setForm(emptyLead);setEditing(true);setTab('Заказы');}
  return <div className={styles.demo}>
   <section className={styles.hero} aria-label="Демонстрация ERP">
    <div><span className={styles.badge}>ДЕМО</span><h2>Путь заказа</h2>
     <p>Продажи, склад, производство и отгрузка на одном учебном заказе.</p>
     <small>Данные вымышлены. Оплаты имитируются. Документы без юридической силы.</small></div>
-   <div className="p1-action-row"><button type="button" className="p1-secondary" onClick={onSales}>Воронка CRM</button><button type="button" className="p1-primary" onClick={()=>{setEditing(true);setTab('Заказы')}}><Plus size={16}/>Новая демозаявка</button></div>
+   <div className="p1-action-row"><button type="button" className="p1-secondary" onClick={onSales}>Воронка CRM</button><button type="button" className="p1-primary" onClick={newLead}><Plus size={16}/>Новая демозаявка</button></div>
   </section>
   {error&&<p className="p1-error" role="alert">{error}</p>}
   {notice&&<p className={styles.notice} role="status">{notice}</p>}
   {editing&&<form className={'p1-panel '+styles.newLead} onSubmit={async e=>{
    e.preventDefault();
-   const ok=await act({action:'create',...form,quantity:Number(form.quantity),...(source?{sourceInquiry:source.id}:{})});
-   if(ok){setEditing(false);setTab('Заказы');setForm({customer:'',project:'',quantity:'2'});}
+   const ok=await act({action:'create',...form,quantity:Number(form.quantity),...(activeSource?{sourceInquiry:activeSource.id}:{})});
+   if(ok){setEditing(false);setTab('Заказы');}
   }}>
-   <h3>{source?'Учебный заказ из карточки CRM':'Новая учебная заявка'}</h3>
+   <h3>{activeSource?'Учебный заказ из карточки CRM':'Новая учебная заявка'}</h3>
    <div className={styles.fields}>
-    <label>Учебный клиент<input required value={form.customer} readOnly={!!source} maxLength={160} onChange={e=>setForm({...form,customer:e.target.value})}/></label>
-    <label>Название объекта<input required value={form.project} readOnly={!!source} maxLength={500} onChange={e=>setForm({...form,project:e.target.value})}/></label>
+    <label>Учебный клиент<input required value={form.customer} readOnly={!!activeSource} maxLength={160} onChange={e=>setForm({...form,customer:e.target.value})}/></label>
+    <label>Название объекта<input required value={form.project} readOnly={!!activeSource} maxLength={500} onChange={e=>setForm({...form,project:e.target.value})}/></label>
     <label>Количество окон<input required type="number" min={1} max={50} value={form.quantity} onChange={e=>setForm({...form,quantity:e.target.value})}/></label>
    </div>
    <div className="p1-action-row"><button className="p1-primary" disabled={busy}>Создать демозаявку</button><button type="button" className="p1-secondary" onClick={()=>setEditing(false)}>Отмена</button></div>
@@ -160,12 +169,13 @@ export default function WorkPartnerDemo({request,source,onSales}:{request:Reques
    </button>)}</div>
   </section>}
   </>:!error&&<p role="status">Загружаем учебные заказы…</p>}
-  {opened&&<DocumentPreview order={opened.order} doc={opened.doc} close={()=>setDocId('')} onOpenOrder={()=>{setDocId('');reveal(opened.order.id)}} onPrintError={()=>setError('Разрешите открытие окна для печати.')}/>}
+  {opened&&<DocumentPreview key={opened.doc.id} order={opened.order} doc={opened.doc} close={()=>setDocId('')} onOpenOrder={()=>{setDocId('');reveal(opened.order.id)}} onRelated={setDocId}/>}
  </div>;
 }
 
-function DocumentPreview({order,doc,close,onOpenOrder,onPrintError}:{order:DemoOrder;doc:DemoDocument;close:()=>void;onOpenOrder:()=>void;onPrintError:()=>void}){
+function DocumentPreview({order,doc,close,onOpenOrder,onRelated}:{order:DemoOrder;doc:DemoDocument;close:()=>void;onOpenOrder:()=>void;onRelated:(id:string)=>void}){
  const ref=useRef<HTMLDialogElement>(null);
+ const [printError,setPrintError]=useState(false);
  useEffect(()=>{ref.current?.showModal()},[]);
  return <dialog ref={ref} className={styles.document} onCancel={close} aria-label={demoDocumentKinds[doc.kind].title}>
   <div className={styles.heading}><div><span className={styles.badge}>ДЕМО</span><h3>{demoDocumentKinds[doc.kind].title}</h3><p>{doc.id} · {doc.status}</p></div><button type="button" className="p1-secondary" onClick={close}>Закрыть документ</button></div>
@@ -173,7 +183,9 @@ function DocumentPreview({order,doc,close,onOpenOrder,onPrintError}:{order:DemoO
   <p><strong>{order.customer}</strong> · {order.project}</p>
   <ul>{doc.lines.map(line=><li key={line.item}>{demoItems[line.item].name} · {line.quantity} {demoItems[line.item].unit}</li>)}</ul>
   {doc.totalMinor!==undefined&&<p><strong>Итого {money(doc.totalMinor)}</strong> · учебный НДС {money(doc.taxMinor!)}</p>}
-  {doc.related.length>0&&<p>Связанные документы {doc.related.join(', ')}</p>}
-  <div className="p1-action-row"><button type="button" className="p1-primary" onClick={()=>download(order,doc)}>Скачать документ</button><button type="button" className="p1-secondary" onClick={()=>{if(!print(order,doc))onPrintError()}}>Печать</button><button type="button" className="p1-secondary" onClick={onOpenOrder}>К заказу</button></div>
+  {doc.kind==='contract'&&<><h4>Условия учебной поставки</h4><ol>{contractTerms.map(term=><li key={term}>{term}</li>)}</ol></>}
+  {doc.related.length>0&&<div><p>Связанные документы</p><div className="p1-action-row">{doc.related.map(id=><button type="button" className="p1-secondary" key={id} onClick={()=>onRelated(id)}>{id}</button>)}</div></div>}
+  {printError&&<p className="p1-error" role="alert">Разрешите открытие окна для печати.</p>}
+  <div className="p1-action-row"><button type="button" className="p1-primary" onClick={()=>download(order,doc)}>Скачать документ</button><button type="button" className="p1-secondary" onClick={()=>setPrintError(!print(order,doc))}>Печать</button><button type="button" className="p1-secondary" onClick={onOpenOrder}>К заказу</button></div>
  </dialog>;
 }
