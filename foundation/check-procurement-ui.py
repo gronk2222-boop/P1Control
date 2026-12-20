@@ -17,7 +17,7 @@ with sync_playwright() as pw:
     page.get_by_label("Пароль", exact=True).fill(director["password"])
     page.get_by_role("button", name="Войти", exact=True).click()
     page.get_by_role("button", name="Все разделы", exact=True).first.click()
-    page.get_by_role("main").get_by_role("button", name="Склад", exact=True).first.click()
+    page.get_by_role("main").get_by_role("button", name="Склад и накладные", exact=True).first.click()
     panel = page.get_by_role("region", name="Тест закупки и склада")
     expect(panel.get_by_role("status")).to_have_text("Документы подтверждены тестовым прогоном ERPNext.", timeout=15000)
     for value in (proof["crm_order_id"], proof["specification_id"], proof["erpnext"]["stock_reservation"]):
