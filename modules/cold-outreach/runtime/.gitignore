@@ -16,3 +16,6 @@ __pycache__/
 .env.*
 *.key
 *.pem
+
+# Private verified registry data
+verified-registry-*.json

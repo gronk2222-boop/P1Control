@@ -8,6 +8,7 @@ from pathlib import Path
 from openpyxl import load_workbook
 from estimate_rules import classify_line, VERSION as RULE_VERSION
 from estimate_layouts import analyze_special, report as layout_report
+import contractor_registry as registry
 
 ROOT = Path(__file__).resolve().parent
 LIMIT = 25 * 1024 * 1024
@@ -147,6 +148,7 @@ def init(path):
         for field in ('stage','region','protocol_date','verification_source'):
             if field not in columns:c.execute("ALTER TABLE tenders ADD COLUMN "+field+" TEXT DEFAULT ''")
         c.executemany('INSERT OR IGNORE INTO funnels VALUES(?,?,?)',[('fz','44-ФЗ','tender'),('izhs','ИЖС','company'),('other:223','223-ФЗ (проверить)','tender'),('watch','Мониторинг тендеров','watch')])
+        registry.init(c)
         c.execute("UPDATE tenders SET watch=0,stage='Архив: старше 3 месяцев' WHERE watch=1 AND published<>'' AND substr(published,1,10)<?",(cutoff_3months(),))
 def decode(body):
     b=base64.b64decode(body.get('file',''),validate=True)
@@ -345,6 +347,7 @@ def do_import(path,b,fn,sheet,mp,rows,destination,reserve=False,label=''):
             elif winner(r):
                 cid=add_company(c,r)
                 count['new_leads']+=c.execute('INSERT OR IGNORE INTO leads(company_id,funnel,reserve) VALUES(?,?,?)',(cid,destination,int(reserve))).rowcount
+        registry.sync_legacy(c)
         report.update(count);report['new_leads']=count['new_leads'];report['new_tenders']=count['new_tenders']
         c.execute('UPDATE imports SET report=? WHERE id=?',(json.dumps(report,ensure_ascii=False),batch))
     return report
@@ -353,7 +356,10 @@ def query_rows(path,params):
     f=params.get('funnel','fz');q=val(params.get('q')).lower();page=max(1,int(params.get('page','1')));size=min(100,max(10,int(params.get('size','50'))))
     with connection(path) as c:
         c.create_function('contains_ci',2,lambda s,q:int(q.casefold() in (s or '').casefold()),deterministic=True)
-        if f=='watch':
+        if f in ('opportunities','contractors'):
+            all_rows=registry.filtered(c,params)
+            total=len(all_rows);rr=all_rows[(page-1)*size:page*size]
+        elif f=='watch':
             clauses=['watch=1'];args=[]
             if params.get('stage'):clauses.append('stage=?');args.append(params['stage'])
             fit=params.get('fit','all');analysis_status="COALESCE((SELECT status FROM tender_analysis a WHERE a.tender_id=tenders.id),'')"
@@ -375,6 +381,7 @@ def query_rows(path,params):
             elif v=='reserve':clauses.append("l.reserve=1 AND l.status NOT IN ('Отказ','Не звонить') AND l.relevance<>'Неактуально'")
             elif v=='callback':clauses.append("(l.status IN ('Перезвонить','Не взял трубку') OR (l.next_call<>'' AND l.next_call<=?)) AND l.relevance<>'Неактуально' AND l.status NOT IN ('Отказ','Не звонить')");args.append(datetime.now().isoformat(timespec='minutes'))
             else:clauses.append("l.reserve=0 AND l.relevance<>'Неактуально' AND l.status NOT IN ('Отказ','Не звонить')")
+            if f=='fz':clauses.append('NOT EXISTS(SELECT 1 FROM verified_wins v WHERE v.supplier_inn=c.inn)')
             if params.get('status'):clauses.append('l.status=?');args.append(params['status'])
             if f in ('fz','other:223'):
                 fit=params.get('fit','all')
@@ -399,9 +406,17 @@ def overview(path):
             if f['id']=='watch':f.update(total=c.execute('SELECT COUNT(*) FROM tenders WHERE watch=1').fetchone()[0],active=0,reserve=0)
             else:
                 x=c.execute('SELECT COUNT(*) total,SUM(reserve=0) active,SUM(reserve=1) reserve FROM leads WHERE funnel=?',(f['id'],)).fetchone();f.update({k:x[k] or 0 for k in ['total','active','reserve']})
+        won=registry.wins(c); contractors=registry.contractors(c)
+        counts=Counter(r['queue'] for r in won)
+        for f in funnels:
+            if f['id']=='fz':
+                f['label']='44-ФЗ · исходная база'
+                f['total']=c.execute("SELECT COUNT(*) FROM leads l JOIN companies c ON c.id=l.company_id WHERE l.funnel='fz' AND NOT EXISTS(SELECT 1 FROM verified_wins v WHERE v.supplier_inn=c.inn)").fetchone()[0]
+        funnels=[{'id':'opportunities','label':'Контракты 44-ФЗ','kind':'opportunities','total':counts['active'],'active':counts['active'],'reserve':0},
+                 {'id':'contractors','label':'Подрядчики 44-ФЗ','kind':'contractors','total':len(contractors),'active':sum(x['active_count']>0 for x in contractors),'reserve':0}]+funnels
         batches=[dict(x) for x in c.execute('SELECT * FROM imports ORDER BY id DESC LIMIT 30')]
         for b in batches:b['report']=json.loads(b['report'])
-        return {'funnels':funnels,'imports':batches,'total_companies':c.execute('SELECT COUNT(*) FROM companies').fetchone()[0],'total_tenders':c.execute('SELECT COUNT(*) FROM tenders').fetchone()[0],'bands':{x['band']:x['n'] for x in c.execute("SELECT CASE WHEN nmck>=30000000 THEN '30+' WHEN nmck>=10000000 THEN '10-30' WHEN nmck>=1000000 THEN '1-10' ELSE 'under' END band,COUNT(*) n FROM tenders WHERE watch=1 GROUP BY band")},'watch_stages':{(x['stage'] or 'Требует перепроверки'):x['n'] for x in c.execute("SELECT COALESCE(NULLIF(stage,''),'Требует перепроверки') stage,COUNT(*) n FROM tenders WHERE watch=1 GROUP BY COALESCE(NULLIF(stage,''),'Требует перепроверки')")}}
+        return {'funnels':funnels,'imports':batches,'registry':{'active':counts['active'],'archive':counts['archive'],'review':counts['review'],'confirmed':len(won),'contacts':sum(bool(x['phone']) for x in contractors),'verified_companies':sum(bool(x['verified_count']) for x in contractors),'potential_amount':round(sum(x['product_amount'] or 0 for x in won if x['queue']=='active'),2),'due':sum(x['due'] for x in contractors),'total_companies':len(contractors)},'total_companies':c.execute('SELECT COUNT(*) FROM companies').fetchone()[0],'total_tenders':c.execute('SELECT COUNT(*) FROM tenders').fetchone()[0],'bands':{x['band']:x['n'] for x in c.execute("SELECT CASE WHEN nmck>=30000000 THEN '30+' WHEN nmck>=10000000 THEN '10-30' WHEN nmck>=1000000 THEN '1-10' ELSE 'under' END band,COUNT(*) n FROM tenders WHERE watch=1 GROUP BY band")},'watch_stages':{(x['stage'] or 'Требует перепроверки'):x['n'] for x in c.execute("SELECT COALESCE(NULLIF(stage,''),'Требует перепроверки') stage,COUNT(*) n FROM tenders WHERE watch=1 GROUP BY COALESCE(NULLIF(stage,''),'Требует перепроверки')")}}
 def detail(path,id):
     with connection(path) as c:
         x=c.execute('SELECT c.*,l.id lead_id,l.status,l.relevance,l.note,l.contact,l.last_call,l.next_call,l.funnel FROM leads l JOIN companies c ON c.id=l.company_id WHERE l.id=?',(id,)).fetchone()
@@ -664,6 +679,13 @@ class Handler(BaseHTTPRequestHandler):
             if u.path=='/api/overview':return self.reply(overview(self.server.db))
             if u.path=='/api/list':return self.reply(query_rows(self.server.db,q))
             if u.path=='/api/detail':return self.reply(detail(self.server.db,int(q['id'])))
+            if u.path=='/api/contractor':
+                with connection(self.server.db) as c:return self.reply(registry.details(c,q['inn']))
+            if u.path=='/api/registry/export':
+                if q.get('funnel') not in ('opportunities','contractors'):raise ValueError('Выберите реестр')
+                with connection(self.server.db) as c:data=registry.workbook(c,q)
+                self.send_response(200);self.send_header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+                self.send_header('Content-Disposition','attachment; filename="'+q['funnel']+'-44fz.xlsx"');self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(data);return
             if u.path=='/api/analysis':return self.reply(analysis_detail(self.server.db,int(q['id'])))
             if u.path=='/api/rules':
                 with connection(self.server.db) as c:x=c.execute("SELECT value FROM settings WHERE key='rules'").fetchone()
@@ -686,6 +708,12 @@ class Handler(BaseHTTPRequestHandler):
                 if self.path.endswith('preview'):return self.reply({'sheet':sheet,'sheets':sheets,'headers':heads,'mapping':mp,'header':idx,'fields':TITLES,'sample':rows[:5],'report':report})
                 result=do_import(path,raw,fn,sheet,mp,rows,b.get('destination','fz'),bool(b.get('reserve')),b.get('label',''));result['excluded']=excluded;result['cutoff']=cutoff
                 return self.reply(result)
+            if self.path=='/api/registry/import':
+                with connection(path) as c:
+                    c.execute('BEGIN IMMEDIATE')
+                    stats=registry.import_data(c,b.get('payload',b),add_company)
+                    if b.get('preview'):c.rollback()
+                return self.reply(stats)
             if self.path=='/api/lead/edit':return self.reply(edit(path,b))
             if self.path=='/api/estimate/upload':return self.reply(upload_estimate(path,b))
             if self.path=='/api/analysis/run':return self.reply(analyse_selected(path,b.get('ids',[])))
@@ -705,9 +733,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply({'ok':True})
             self.reply({'error':'Не найдено'},404)
         except Exception as e:self.reply({'error':str(e)},400)
+def load_private_registry_seed(path):
+    # A user-private sidecar shipped with the update. Never overwrite the database.
+    for seed in ROOT.glob('verified-registry-*.json'):
+        raw=seed.read_bytes();key='verified_seed:'+hashlib.sha256(raw).hexdigest()
+        try:
+            with connection(path) as c:
+                c.execute('BEGIN IMMEDIATE')
+                if c.execute('SELECT 1 FROM settings WHERE key=?',(key,)).fetchone():continue
+                result=registry.import_data(c,json.loads(raw.decode('utf-8-sig')),add_company)
+                c.execute('INSERT INTO settings(key,value) VALUES(?,?)',(key,'imported'))
+                print('Проверенная база:',seed.name,'·',result['records'],'закупок; новых',result['new_contracts'],flush=True)
+        except Exception as exc:
+            print('Не удалось импортировать',seed.name,':',exc,'— данные не изменены; используйте импорт JSON.',flush=True)
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--db',type=Path,default=ROOT/'data'/'cold-crm.sqlite');parser.add_argument('--port',type=int,default=15184);parser.add_argument('--no-browser',action='store_true');args=parser.parse_args()
-    init(args.db);server=ThreadingHTTPServer(('127.0.0.1',args.port),Handler);server.db=args.db;url='http://127.0.0.1:'+str(args.port)
+    init(args.db);load_private_registry_seed(args.db);server=ThreadingHTTPServer(('127.0.0.1',args.port),Handler);server.db=args.db;url='http://127.0.0.1:'+str(args.port)
     print('CRM:',url,'\nБаза данных:',args.db,'\nДля завершения: Ctrl+C',flush=True)
     if not args.no_browser:webbrowser.open(url)
     try:server.serve_forever()
