@@ -23,7 +23,7 @@ def normqty(q,u):
 def classify_safe(desc,code):
     # Work in a doorway/wall, on a component or accessory is not a new block.
     t=desc.lower()
-    if re.search(r"наличник|доводчик|антипаник|экстренного открывания|дверн\w* прибор|дверн\w* петель|откос|подоконн|водоотлив|отлив\w*|накладн\w* профил|заделк\w* .*проем|герметизац|решетк|кронштейн",t) and not re.search(r"^(?:(?:поставка|установка|монтаж|изготовление)\s+)?(?:блок\w*\s+(?:двер\w*|окон\w*)|(?:алюминиев\w*|пвх)\s+(?:витраж\w*|окн[аоыуе]\b|двер(?:ь|и|ей)\b)|витраж\w*|оконн\w*\s+блок|дверн\w*\s+блок|окн[аоыуе]\b|двер(?:ь|и|ей)\b)",t):
+    if re.search(r"наличник|доводчик|антипаник|экстренного открывания|дверн\w* прибор|дверн\w* петель|откос|подоконн|водоотлив|отлив\w*|накладн\w* профил|лента\s+(?:паро|гидро|уплотн)|уголок\s+из|профиль\s+направляющий|заделк\w* .*проем|герметизац|решетк|кронштейн",t) and not re.search(r"^(?:(?:поставка|установка|монтаж|изготовление)\s+)?(?:блок\w*\s+(?:двер\w*|окон\w*)|(?:алюминиев\w*|пвх)\s+(?:витраж\w*|окн[аоыуе]\b|двер(?:ь|и|ей)\b)|витраж\w*|оконн\w*\s+блок|дверн\w*\s+блок|окн[аоыуе]\b|двер(?:ь|и|ей)\b)",t):
         return None
     if re.search(r"^установка блоков .*дверн\w* проем",t):
         # wall material is not block material; section/positive resource needed below
@@ -57,7 +57,8 @@ def analyze_special(raw, make_report):
         preview=list(s.iter_rows(min_row=1,max_row=min(60,s.max_row),max_col=18,values_only=True))
         fmt=None;header=None
         for i,r in enumerate(preview):
-            st=" ".join(txt(x).lower() for x in r)
+            st=re.sub(r"\s+"," "," ".join(txt(x).lower() for x in r))
+            if "наименование работ и затрат" in st and "шифр расценки" in st and "всего затрат в текущем уровне цен" in st:fmt="ТСН-2001";header=i+1;break
             if "наименование работ и затрат" in st and "шифр расценки" in st and "стоимость в текущих ценах" in st:fmt="ТЕР";header=i+1;break
             if "наименование работ и затрат" in st and "шифр стоимостного норматива" in st and "всего затрат" in st:fmt="СН-2012";header=i+1;break
             if "наименование работ и затрат" in st and "обоснование" in st and "сметная стоимость" in st:
@@ -78,7 +79,7 @@ def analyze_special(raw, make_report):
                 r=block["r"];i=block["i"];a,b,c=map(txt,r[:3]);desc=primary(c);code=b
                 q=quantity(r[10] if fmt=="ГРАНД" else r[4]);u=txt(r[7] if fmt=="ГРАНД" else r[3]);info=classify_safe(desc,code)
                 child=bool(re.fullmatch(r"\d+[.,]\d+",a))
-                if info and fmt=="ТЕР" and not child and info["decision"]=="review" and "Двери" in info["products"]:
+                if info and fmt in ("ТЕР","ТСН-2001") and not child and info["decision"]=="review" and "Двери" in info["products"]:
                     for ch in blocks[k+1:]:
                         cr=ch["r"]
                         if not txt(cr[0]).startswith(a+",") and not txt(cr[0]).startswith(a+"."):break
@@ -92,7 +93,7 @@ def analyze_special(raw, make_report):
                     for si,sr in block["sub"]:
                         if txt(sr[2]).lower().startswith("всего по позиции") and num(sr[15]) is not None:
                             total=num(sr[15]);basis=f"строка {si}, «Всего по позиции», графа P";break
-                elif fmt=="ТЕР":
+                elif fmt in ("ТЕР","ТСН-2001"):
                     total=num(r[10]);basis="графа K, стоимость в текущих ценах"
                     # Parent totals include resource costs and corrections; never add children to them.
                     if not child:
@@ -101,7 +102,7 @@ def analyze_special(raw, make_report):
                             if not txt(ch["r"][0]).startswith(a+",") and not txt(ch["r"][0]).startswith(a+"."):break
                             sub.extend(ch["sub"])
                         for si,sr in sub:
-                            if not txt(sr[2]) and num(sr[9]) is not None:
+                            if (not txt(sr[2]) or txt(sr[2]).lower().strip(":")=="всего по позиции") and num(sr[9]) is not None:
                                 total=num(sr[9]);basis=f"строка {si}, графа J, итог позиции с ресурсами";kind="assembly"
                     if child and total is not None and q not in (0,None):price=round(total/q,2)
                     # Explicit positive standalone resource (base price not used).
