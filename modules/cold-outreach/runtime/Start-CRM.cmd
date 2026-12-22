@@ -13,7 +13,7 @@ if errorlevel 1 goto no_python
 python -m venv .venv
 if errorlevel 1 goto failure
 :install
-".venv\Scripts\python.exe" -c "import openpyxl" >nul 2>nul
+".venv\Scripts\python.exe" -c "import openpyxl, pypdf" >nul 2>nul
 if errorlevel 1 (
   echo Installing Excel reader...
   ".venv\Scripts\python.exe" -m pip install -r requirements.txt

@@ -37,6 +37,39 @@ class TestCRM(unittest.TestCase):
   self.assertEqual(rows[0]['number'],'0000000000000000001')
   self.assertEqual(rows[0]['status'],'Подача заявок');self.assertNotIn('token=',rows[0]['source'])
   filtered,excluded,_=app.watch_filter(rows);self.assertEqual(len(filtered),1);self.assertEqual(excluded['Старше 3 месяцев'],1)
+ def test_estimate_batch_and_bands(self):
+  with app.connection(self.db) as c:
+   for idx,amount in enumerate([1_000_000,9_999_999,10_000_000,29_999_999,30_000_000],1):
+    c.execute("INSERT INTO tenders(identity,number,title,nmck,watch) VALUES(?,?,?,?,1)",(f'demo:{idx}',f'demo:{idx}',f'Demo tender {idx}',amount))
+  self.assertEqual(app.query_rows(self.db,{'funnel':'watch','band':'1-10'})['total'],2)
+  self.assertEqual(app.query_rows(self.db,{'funnel':'watch','band':'10-30'})['total'],2)
+  self.assertEqual(app.query_rows(self.db,{'funnel':'watch','band':'30+'})['total'],1)
+  data=workbook([['Наименование работ','Ед. изм.','Количество','Цена за единицу','Стоимость всего'],
+    ['Поставка дверных блоков из алюминия','шт',2,10000,20000],
+    ['Монтаж окон ПВХ','м2',4,3000,12000],
+    ['Поставка дверей стальных','шт',3,5000,None],
+    ['Поставка деревянных дверей','шт',1,6000,6000],
+    ['Демонтаж дверей алюминиевых','шт',3,1000,3000],
+    ['Поставка дверных блоков из алюминия','шт',2,10000,20000],
+    ['Итого окна и двери','','','',76000],
+    ['Поставка окон без материала','шт',5,None,None]])
+  app.upload_estimate(self.db,{'id':1,'filename':'synthetic.xlsx','file':base64.b64encode(data).decode()})
+  x=app.analyse_selected(self.db,[1,2])
+  self.assertEqual(x['count'],2)
+  report=x['results'][0]['report']
+  self.assertEqual(report['groups']['Двери · Алюминий'],20000)
+  self.assertEqual(report['groups']['Окна · ПВХ'],12000)
+  self.assertEqual(report['groups']['Двери · Металл'],15000)
+  self.assertEqual(report['groups']['Двери · Дерево'],6000)
+  self.assertEqual(report['total'],53000)
+  self.assertEqual(report['unpriced'],1)
+  self.assertEqual(x['results'][1]['status'],'Требуется смета')
+  with app.connection(self.db) as c:self.assertIsNone(c.execute('SELECT status FROM tender_analysis WHERE tender_id=3').fetchone())
+  t=app.query_rows(self.db,{'funnel':'watch','band':'1-10'})['rows']
+  self.assertTrue(any(r['analysis_total']==53000 for r in t))
+  self.assertEqual(app.analysis_detail(self.db,1)['report']['total'],53000)
+  txt=app.extract_estimate('demo.txt','Поставка окон ПВХ 4 м², сумма позиции 12000 руб.\nДемонтаж дверей алюминиевых 2 шт., сумма 3000 руб.'.encode())
+  self.assertEqual(txt['total'],12000)
  def test_http(self):
   srv=app.ThreadingHTTPServer(('127.0.0.1',0),app.Handler);srv.db=self.db
   thread=threading.Thread(target=srv.serve_forever,daemon=True);thread.start()

@@ -52,12 +52,27 @@ CREATE TABLE IF NOT EXISTS tenders(id INTEGER PRIMARY KEY,identity TEXT UNIQUE,n
 CREATE TABLE IF NOT EXISTS calls(id INTEGER PRIMARY KEY,lead_id INTEGER NOT NULL REFERENCES leads(id),at TEXT NOT NULL,status TEXT NOT NULL,note TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS imports(id INTEGER PRIMARY KEY,signature TEXT UNIQUE,filename TEXT,sheet TEXT,destination TEXT,imported_at TEXT,report TEXT);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS estimate_documents(id INTEGER PRIMARY KEY,tender_id INTEGER NOT NULL REFERENCES tenders(id),filename TEXT NOT NULL,sha TEXT NOT NULL,content BLOB NOT NULL,uploaded_at TEXT NOT NULL,UNIQUE(tender_id,sha));
+CREATE TABLE IF NOT EXISTS tender_analysis(tender_id INTEGER PRIMARY KEY REFERENCES tenders(id),document_id INTEGER REFERENCES estimate_documents(id),status TEXT NOT NULL,report TEXT NOT NULL,checked_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS estimate_docs_tender ON estimate_documents(tender_id,id);
+
 CREATE INDEX IF NOT EXISTS leads_funnel ON leads(funnel,reserve,status,relevance,id);
 CREATE INDEX IF NOT EXISTS leads_next ON leads(funnel,next_call,id);
 CREATE INDEX IF NOT EXISTS tenders_company ON tenders(company_id,id);
 CREATE INDEX IF NOT EXISTS tenders_watch ON tenders(watch,next_check,id);
+CREATE INDEX IF NOT EXISTS tenders_watch_amount ON tenders(watch,nmck,id);
 CREATE INDEX IF NOT EXISTS calls_lead ON calls(lead_id,id);
 """
+ANALYSIS_PROTOCOL_VERSION='1.0'
+ANALYSIS_PROTOCOL = [
+ 'Анализировать только явно выбранные тендеры. Зафиксировать номер/лот, дату и источник, актуальную редакцию сметы.',
+ 'Использовать локально загруженную сметную документацию; не брать цену всего контракта как стоимость окон и дверей.',
+ 'Учитывать только поставку/изготовление/монтаж новых оконных, дверных и витражных конструкций. Демонтаж, ремонт без замены, общие сопутствующие работы выделять отдельно.',
+ 'Материал (алюминий, металл/сталь, ПВХ, дерево) подтверждать из той же позиции, иначе «Не определён». Не распределять смешанную строку произвольно.',
+ 'Для позиции фиксировать лист/страницу/строку, формулировку, количество, единицу, цену единицы и итог. Итог брать из однозначного столбца итого/всего либо явно обозначенной суммы; количество × цена только если обе величины подтверждены.',
+ 'Не суммировать общие итоги, дубли, демонтаж, смешанные/неясные строки; смета без цены или нечитаемый скан не равны нулю. Не пересчитывать НДС, коэффициенты и скидки без исходных оснований.',
+ 'Сгруппировать подтверждённые суммы по изделию и материалу. Дать отдельные строки без стоимости и требующие ручной проверки, краткую выписку с доказательствами. Использовать для обзвона после актуализации победителя.'
+]
 DEFAULT_RULES={'region':'Москва, Московская область','products':['Окна','Двери','Витражи'],'materials':['Алюминий','Металл','ПВХ','Дерево'],'interval':2,'min':'','max':'','unknown':True}
 def now(): return datetime.now().astimezone().isoformat(timespec='minutes')
 def val(x):
@@ -337,9 +352,14 @@ def query_rows(path,params):
         if f=='watch':
             clauses=['watch=1'];args=[]
             if params.get('stage'):clauses.append('stage=?');args.append(params['stage'])
+            band=params.get('band','')
+            if band=='1-10':clauses.append('nmck>=1000000 AND nmck<10000000')
+            elif band=='10-30':clauses.append('nmck>=10000000 AND nmck<30000000')
+            elif band=='30+':clauses.append('nmck>=30000000')
+            elif band=='under':clauses.append('(nmck<1000000 OR nmck IS NULL)')
             if q: clauses.append("contains_ci(title||' '||COALESCE(customer,'')||' '||COALESCE(number,''),?)");args.append(q)
             cond=' AND '.join(clauses);total=c.execute('SELECT COUNT(*) FROM tenders WHERE '+cond,args).fetchone()[0]
-            rr=c.execute('SELECT * FROM tenders WHERE '+cond+' ORDER BY id DESC LIMIT ? OFFSET ?',args+[size,(page-1)*size]).fetchall()
+            rr=c.execute('SELECT tenders.*, (SELECT status FROM tender_analysis a WHERE a.tender_id=tenders.id) analysis_status,(SELECT json_extract(report,"$.groups") FROM tender_analysis a WHERE a.tender_id=tenders.id) analysis_groups,(SELECT json_extract(report,"$.total") FROM tender_analysis a WHERE a.tender_id=tenders.id) analysis_total,(SELECT json_extract(report,"$.unpriced") FROM tender_analysis a WHERE a.tender_id=tenders.id) analysis_unpriced, (SELECT filename FROM estimate_documents d WHERE d.tender_id=tenders.id ORDER BY d.id DESC LIMIT 1) document_name FROM tenders WHERE '+cond+' ORDER BY id DESC LIMIT ? OFFSET ?',args+[size,(page-1)*size]).fetchall()
         else:
             clauses=['l.funnel=?'];args=[f];v=params.get('view','active')
             if v=='archive':clauses.append("(l.relevance='Неактуально' OR l.status IN ('Отказ','Не звонить'))")
@@ -362,7 +382,7 @@ def overview(path):
                 x=c.execute('SELECT COUNT(*) total,SUM(reserve=0) active,SUM(reserve=1) reserve FROM leads WHERE funnel=?',(f['id'],)).fetchone();f.update({k:x[k] or 0 for k in ['total','active','reserve']})
         batches=[dict(x) for x in c.execute('SELECT * FROM imports ORDER BY id DESC LIMIT 30')]
         for b in batches:b['report']=json.loads(b['report'])
-        return {'funnels':funnels,'imports':batches,'total_companies':c.execute('SELECT COUNT(*) FROM companies').fetchone()[0],'total_tenders':c.execute('SELECT COUNT(*) FROM tenders').fetchone()[0],'watch_stages':{(x['stage'] or 'Требует перепроверки'):x['n'] for x in c.execute("SELECT COALESCE(NULLIF(stage,''),'Требует перепроверки') stage,COUNT(*) n FROM tenders WHERE watch=1 GROUP BY COALESCE(NULLIF(stage,''),'Требует перепроверки')")}}
+        return {'funnels':funnels,'imports':batches,'total_companies':c.execute('SELECT COUNT(*) FROM companies').fetchone()[0],'total_tenders':c.execute('SELECT COUNT(*) FROM tenders').fetchone()[0],'bands':{x['band']:x['n'] for x in c.execute("SELECT CASE WHEN nmck>=30000000 THEN '30+' WHEN nmck>=10000000 THEN '10-30' WHEN nmck>=1000000 THEN '1-10' ELSE 'under' END band,COUNT(*) n FROM tenders WHERE watch=1 GROUP BY band")},'watch_stages':{(x['stage'] or 'Требует перепроверки'):x['n'] for x in c.execute("SELECT COALESCE(NULLIF(stage,''),'Требует перепроверки') stage,COUNT(*) n FROM tenders WHERE watch=1 GROUP BY COALESCE(NULLIF(stage,''),'Требует перепроверки')")}}
 def detail(path,id):
     with connection(path) as c:
         x=c.execute('SELECT c.*,l.id lead_id,l.status,l.relevance,l.note,l.contact,l.last_call,l.next_call,l.funnel FROM leads l JOIN companies c ON c.id=l.company_id WHERE l.id=?',(id,)).fetchone()
@@ -396,6 +416,151 @@ def classify(text):
         qty=[x.group(0) for x in re.finditer(r'\d+(?:[.,]\d+)?\s*(?:шт\.?|м²|м2|кв\.?\s*м\.?|компл\.?)(?![а-яa-z])',line,re.I)]
         out.append(dict(line=idx,excerpt=line[:2000],products=p,materials=m,quantity=qty,status=status))
     return out
+# Strict local estimate extraction. The output is evidence, not an AI guess.
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+def rub(value):
+    s=val(value).strip().replace(' ','').replace('\u00a0','').replace('₽','').replace('руб.','').replace('руб','').replace(',','.')
+    if not re.fullmatch(r'[+-]?\d+(?:\.\d+)?',s):return None
+    try:
+        n=Decimal(s)
+        if not n.is_finite() or abs(n)>Decimal('100000000000000'):return None
+        return float(n.quantize(Decimal('0.01'),rounding=ROUND_HALF_UP))
+    except InvalidOperation:return None
+def decimal_qty(value):
+    s=val(value).strip().replace(' ','').replace('\u00a0','').replace(',','.')
+    if not re.fullmatch(r'[+-]?\d+(?:\.\d+)?',s):return None
+    try:
+        n=Decimal(s)
+        return float(n) if n.is_finite() and 0<=n<Decimal('100000000000') else None
+    except InvalidOperation:return None
+def material_products(line):
+    candidates=classify(line)
+    return (candidates[0]['products'],candidates[0]['materials'],candidates[0]['status']) if candidates else ([],[],'')
+def estimate_column_map(values):
+    out={}
+    for i,raw in enumerate(values):
+        h=norm(raw)
+        if h in ('наименование работ','наименование работ и затрат','наименование материалов','наименование и характеристика','наименование','наименование затрат','наименование позиции','описание','позиция сметы','работы','наименование ресурса'):out.setdefault('description',i)
+        elif h in ('ед изм','единица измерения','единица','ед','ед измерения'):out.setdefault('unit',i)
+        elif h in ('количество','кол во','объем','объём','количество единиц'):out.setdefault('qty',i)
+        elif h in ('цена за единицу','цена ед','цена единицы','стоимость единицы','цена за ед','единичная цена','цена'):out.setdefault('unit_price',i)
+        elif h in ('итого','всего','сумма','стоимость всего','стоимость руб','сумма руб','итоговая стоимость','стоимость позиции','стоимость работ всего','итого по позиции','всего стоимость','стоимость всего руб','общая стоимость','всего руб','итог'):out.setdefault('total',i)
+    return out
+def make_item(desc,locator,qty=None,unit='',unit_price=None,total=None,basis='',raw=''):
+    p,m,scope=material_products(desc)
+    if not p:return None
+    if re.match(r'^\s*(итого|всего|subtotal|total|в том числе|накладные расходы|сметная прибыль)',desc,re.I):return None
+    if re.search(r'демонтаж|разборк|сняти',desc,re.I):
+        scope='Демонтаж / смешанная строка'
+    elif re.search(r'ремонт|окраск|герметизац|регулировк|реставрац',desc,re.I) and not re.search(r'поставк|замен|приобрет|закупк|изготовлен|установк',desc,re.I):
+        scope='Ремонт без подтверждённой замены'
+    elif re.search(r'поставк|приобрет|закупк|монтаж|установк|замен|изготовлен|оконн.*блок|дверн.*блок',desc,re.I):
+        scope='Кандидат: новая конструкция'
+    else:scope='Вид работ не подтверждён'
+    eligible=scope=='Кандидат: новая конструкция' and len(p)==1 and len(m)==1 and m[0]!='Не определён'
+    if total is None and qty is not None and qty>0 and unit_price is not None and unit_price>=0:
+        total=float((Decimal(str(qty))*Decimal(str(unit_price))).quantize(Decimal('0.01'),rounding=ROUND_HALF_UP));basis='расчет: количество × цена единицы'
+    if total is not None and total<0:eligible=False
+    return {'locator':locator,'excerpt':desc[:2500],'raw':raw[:2500],'products':p,'materials':m,'quantity_value':qty,'unit':unit,'unit_price':unit_price,'amount':total,'amount_basis':basis or ('не указана' if total is None else 'явная сумма'),'status':scope,'eligible':eligible}
+def extract_estimate(filename,raw):
+    ext=Path(filename).suffix.lower();rows=[];warnings=[];tables=0
+    if ext in ('.xlsx','.csv','.tsv'):
+        sheets=parse_workbook(raw,filename)
+        for sheet,values in sheets.items():
+            mp={};header_line=-1
+            for i,r in enumerate(values,1):
+                candidate=estimate_column_map(r)
+                if 'description' in candidate and (('total' in candidate) or ('qty' in candidate) or ('unit_price' in candidate)):
+                    mp=candidate;header_line=i;tables+=1;continue
+                if mp and i>header_line:
+                    v=lambda k:val(r[mp[k]]) if k in mp and mp[k]<len(r) else ''
+                    desc=v('description')
+                    # The amount column used is explicit; don't sum bare "стоимость"/ambiguous totals.
+                    unit=v('unit');qty=decimal_qty(v('qty'));up=rub(v('unit_price'));total=rub(v('total'))
+                    item=make_item(desc,f'{sheet}, строка {i}',qty,unit,up,total,'столбец «итого/всего»' if total is not None else '', ' | '.join(val(x) for x in r))
+                    if item and any((qty is not None,up is not None,total is not None)):rows.append(item)
+                else:
+                    line=' | '.join(val(x) for x in r if val(x))
+                    item=make_item(line,f'{sheet}, строка {i}')
+                    if item:rows.append(item)
+        if not tables:warnings.append('Однозначные столбцы сметы не распознаны. Суммы не вычислены из произвольных чисел.')
+    else:
+        pages=[]
+        if ext=='.pdf':
+            try:
+                from pypdf import PdfReader
+            except ImportError:raise ValueError('Установите pypdf из requirements.txt.')
+            pdf=PdfReader(io.BytesIO(raw))
+            if len(pdf.pages)>400:raise ValueError('Для локального анализа разделите PDF до 400 страниц.')
+            pages=[(f'стр. {i+1}',p.extract_text() or '') for i,p in enumerate(pdf.pages)]
+            if not any(t.strip() for _,t in pages):warnings.append('PDF без извлекаемого текста; нужен OCR. Не считать, что позиций нет.')
+            else:warnings.append('PDF: таблицы со сложной версткой требуют проверки; цены берем только из явно подписанных строк.')
+        elif ext=='.txt':
+            try:txt=raw.decode('utf-8-sig')
+            except UnicodeDecodeError:txt=raw.decode('cp1251')
+            pages=[('текст',txt)]
+        else:raise ValueError('Смета: XLSX, CSV, TSV, TXT или текстовый PDF.')
+        for name,text in pages:
+            for i,line in enumerate(text.splitlines(),1):
+                q=re.search(r'(\d+(?:[.,]\d+)?)\s*(шт\.?|м²|м2|кв\.?\s*м\.?|компл\.?)',line,re.I)
+                a=re.search(r'(?:стоимость всего|итого по позиции|итого|сумма позиции|сумма)\s*[:=]?\s*([0-9][0-9 \u00a0]*(?:[.,][0-9]{1,2})?)\s*(?:₽|руб(?:\.|лей)?)',line,re.I)
+                u=re.search(r'(?:цена за единицу|цена за ед\.?|цена единицы)\s*[:=]?\s*([0-9][0-9 \u00a0]*(?:[.,][0-9]{1,2})?)\s*(?:₽|руб(?:\.|лей)?)',line,re.I)
+                item=make_item(line,f'{name}, строка {i}',decimal_qty(q[1]) if q else None,q[2] if q else '',rub(u[1]) if u else None,rub(a[1]) if a else None,'явно указанная сумма позиции' if a else '')
+                if item:rows.append(item)
+    # Duplicates/subtotals uncertain: flag exact repeated content+quantity+price as review; don't assume sums additive.
+    seen=set();groups={};counted=0
+    for item in rows:
+        key=(norm(item['excerpt']),item['quantity_value'],item['unit'],item['unit_price'],item['amount'])
+        if key in seen:item['eligible']=False;item['status']='Повторяющаяся формулировка — сверить дубль'
+        seen.add(key)
+        if item['eligible'] and item['amount'] is not None:
+            k=item['products'][0]+' · '+item['materials'][0];groups[k]=groups.get(k,Decimal(0))+Decimal(str(item['amount']));counted+=1
+    if any(not x['eligible'] for x in rows):warnings.append('Смешанные, неясные и повторяющиеся строки не суммируются; оставлены для сверки.')
+    if any(x['amount'] is None for x in rows):warnings.append('Есть позиции без явно определённой стоимости.')
+    if not rows:warnings.append('Целевые позиции в извлечённом тексте не найдены; это не подтверждает их отсутствие во всей документации.')
+    return {'protocol':ANALYSIS_PROTOCOL_VERSION,'document':filename,'rows':rows,'groups':{k:float(v) for k,v in groups.items()},'total':float(sum(groups.values(),Decimal(0))) if counted else None,'counted':counted,'unpriced':sum(x['amount'] is None for x in rows),'review':sum(not x['eligible'] for x in rows),'warnings':warnings,'analyzed_at':now()}
+def upload_estimate(path,body):
+    raw,filename=decode(body);i=int(body['id'])
+    if Path(filename).suffix.lower() not in ('.xlsx','.csv','.tsv','.txt','.pdf'):raise ValueError('Поддерживаются XLSX, CSV, TSV, TXT, PDF.')
+    if not raw:raise ValueError('Пустой документ')
+    sha=hashlib.sha256(raw).hexdigest()
+    with connection(path) as c:
+        if not c.execute('SELECT 1 FROM tenders WHERE id=? AND watch=1',(i,)).fetchone():raise ValueError('Тендер не найден в наблюдении')
+        c.execute('INSERT OR IGNORE INTO estimate_documents(tender_id,filename,sha,content,uploaded_at) VALUES(?,?,?,?,?)',(i,filename,sha,raw,now()))
+        doc=c.execute('SELECT id FROM estimate_documents WHERE tender_id=? AND sha=?',(i,sha)).fetchone()[0]
+        # Upload does not analyse a tender. User must explicitly select and press Analyse.
+        c.execute("INSERT INTO tender_analysis(tender_id,document_id,status,report,checked_at) VALUES(?,?, 'Документ загружен','{}','') ON CONFLICT(tender_id) DO UPDATE SET document_id=excluded.document_id,status='Документ загружен',report='{}',checked_at=''",(i,doc))
+    return {'document_id':doc,'filename':filename}
+def analyse_selected(path,ids):
+    ids=list(dict.fromkeys(int(i) for i in ids))
+    if not ids:raise ValueError('Выберите тендеры галочками')
+    if len(ids)>100:raise ValueError('Выберите до 100 тендеров за один запуск')
+    results=[]
+    for i in ids:
+        with connection(path) as c:
+            t=c.execute('SELECT id,title FROM tenders WHERE id=? AND watch=1',(i,)).fetchone()
+            if not t:results.append({'id':i,'status':'Нет в активном наблюдении'});continue
+            doc=c.execute('SELECT d.* FROM estimate_documents d LEFT JOIN tender_analysis a ON a.document_id=d.id WHERE d.tender_id=? ORDER BY CASE WHEN a.tender_id=d.tender_id THEN 0 ELSE 1 END,d.id DESC LIMIT 1',(i,)).fetchone()
+        if not doc:
+            status='Требуется смета';report={'protocol':ANALYSIS_PROTOCOL_VERSION,'warnings':['Документы не загружены; API не подключён.'],'rows':[],'groups':{},'total':None}
+            docid=None
+        else:
+            docid=doc['id']
+            try:
+                report=extract_estimate(doc['filename'],doc['content']);status='Разобрана · нужна сверка' if report['rows'] else 'Нужно уточнить документ'
+            except Exception as e:
+                report={'protocol':ANALYSIS_PROTOCOL_VERSION,'document':doc['filename'],'warnings':[str(e)],'rows':[],'groups':{},'total':None};status='Ошибка разбора'
+        with connection(path) as c:
+            c.execute('INSERT INTO tender_analysis(tender_id,document_id,status,report,checked_at) VALUES(?,?,?,?,?) ON CONFLICT(tender_id) DO UPDATE SET document_id=excluded.document_id,status=excluded.status,report=excluded.report,checked_at=excluded.checked_at',(i,docid,status,json.dumps(report,ensure_ascii=False),now()))
+        results.append({'id':i,'title':t['title'],'status':status,'report':report})
+    return {'results':results,'count':len(results)}
+def analysis_detail(path,id):
+    with connection(path) as c:
+        t=c.execute('SELECT id,title,number,nmck,source,deadline FROM tenders WHERE id=?',(id,)).fetchone()
+        if not t:raise ValueError('Тендер не найден')
+        a=c.execute('SELECT * FROM tender_analysis WHERE tender_id=?',(id,)).fetchone()
+        docs=[dict(x) for x in c.execute('SELECT id,filename,uploaded_at FROM estimate_documents WHERE tender_id=? ORDER BY id DESC',(id,))]
+        return {'tender':dict(t),'status':a['status'] if a else 'Не анализировался','report':json.loads(a['report']) if a else {},'documents':docs,'protocol':ANALYSIS_PROTOCOL}
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
     def reply(self,obj,status=200,html=False):
@@ -412,6 +577,7 @@ class Handler(BaseHTTPRequestHandler):
             if u.path=='/api/overview':return self.reply(overview(self.server.db))
             if u.path=='/api/list':return self.reply(query_rows(self.server.db,q))
             if u.path=='/api/detail':return self.reply(detail(self.server.db,int(q['id'])))
+            if u.path=='/api/analysis':return self.reply(analysis_detail(self.server.db,int(q['id'])))
             if u.path=='/api/rules':
                 with connection(self.server.db) as c:x=c.execute("SELECT value FROM settings WHERE key='rules'").fetchone()
                 return self.reply(json.loads(x[0]) if x else DEFAULT_RULES)
@@ -434,6 +600,8 @@ class Handler(BaseHTTPRequestHandler):
                 result=do_import(path,raw,fn,sheet,mp,rows,b.get('destination','fz'),bool(b.get('reserve')),b.get('label',''));result['excluded']=excluded;result['cutoff']=cutoff
                 return self.reply(result)
             if self.path=='/api/lead/edit':return self.reply(edit(path,b))
+            if self.path=='/api/estimate/upload':return self.reply(upload_estimate(path,b))
+            if self.path=='/api/analysis/run':return self.reply(analyse_selected(path,b.get('ids',[])))
             if self.path=='/api/estimate':
                 rows=classify(val(b.get('text'))[:2_000_000])
                 if b.get('id'):
