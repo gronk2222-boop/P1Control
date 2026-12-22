@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from openpyxl import load_workbook
 from estimate_rules import classify_line, VERSION as RULE_VERSION
+from estimate_layouts import analyze_special, report as layout_report
 
 ROOT = Path(__file__).resolve().parent
 LIMIT = 25 * 1024 * 1024
@@ -76,7 +77,7 @@ ANALYSIS_PROTOCOL = [
  'Не суммировать общие итоги, дубли, демонтаж, смешанные/неясные строки; смета без цены или нечитаемый скан не равны нулю. Не пересчитывать НДС, коэффициенты и скидки без исходных оснований.',
  'Сгруппировать подтверждённые суммы по изделию и материалу. Дать отдельные строки без стоимости и требующие ручной проверки, краткую выписку с доказательствами. Использовать для обзвона после актуализации победителя.'
 ]
-DEFAULT_RULES={'region':'Москва, Московская область','products':['Окна','Двери','Витражи','Перегородки','Фонари','Фасады'],'materials':['Алюминий','Металл','ПВХ','Дерево'],'interval':2,'min':'','max':'','unknown':True}
+DEFAULT_RULES={'region':'Москва, Московская область','products':['Окна','Двери','Витражи','Перегородки','Фонари','Фасады'],'materials':['Алюминий','Металл','ПВХ'],'profile_min':300000,'interval':2,'min':'','max':'','unknown':True}
 def now(): return datetime.now().astimezone().isoformat(timespec='minutes')
 def val(x):
     if x is None: return ''
@@ -355,6 +356,11 @@ def query_rows(path,params):
         if f=='watch':
             clauses=['watch=1'];args=[]
             if params.get('stage'):clauses.append('stage=?');args.append(params['stage'])
+            fit=params.get('fit','all');analysis_status="COALESCE((SELECT status FROM tender_analysis a WHERE a.tender_id=tenders.id),'')"
+            if fit=='work':clauses.append(analysis_status+" NOT LIKE 'Не подходит%'")
+            elif fit=='match':clauses.append(analysis_status+" LIKE 'Подходит · от порога%'")
+            elif fit=='reject':clauses.append(analysis_status+" LIKE 'Не подходит%'")
+            elif fit=='pending':clauses.append(analysis_status+" NOT LIKE 'Не подходит%' AND "+analysis_status+" NOT LIKE 'Подходит · от порога%'")
             band=params.get('band','')
             if band=='1-10':clauses.append('nmck>=1000000 AND nmck<10000000')
             elif band=='10-30':clauses.append('nmck>=10000000 AND nmck<30000000')
@@ -370,6 +376,16 @@ def query_rows(path,params):
             elif v=='callback':clauses.append("(l.status IN ('Перезвонить','Не взял трубку') OR (l.next_call<>'' AND l.next_call<=?)) AND l.relevance<>'Неактуально' AND l.status NOT IN ('Отказ','Не звонить')");args.append(datetime.now().isoformat(timespec='minutes'))
             else:clauses.append("l.reserve=0 AND l.relevance<>'Неактуально' AND l.status NOT IN ('Отказ','Не звонить')")
             if params.get('status'):clauses.append('l.status=?');args.append(params['status'])
+            if f in ('fz','other:223'):
+                fit=params.get('fit','all')
+                joined=" FROM tenders t LEFT JOIN tender_analysis a ON a.tender_id=t.id WHERE t.company_id=c.id AND t.watch=0"
+                pos="EXISTS(SELECT 1"+joined+" AND a.status LIKE 'Подходит · от порога%')"
+                pending="EXISTS(SELECT 1"+joined+" AND COALESCE(a.status,'') NOT LIKE 'Не подходит%' AND COALESCE(a.status,'') NOT LIKE 'Подходит · от порога%')"
+                any_t="EXISTS(SELECT 1"+joined+")"
+                if fit=='match':clauses.append(pos)
+                elif fit=='pending':clauses.append(pending+" AND NOT "+pos)
+                elif fit=='reject':clauses.append(any_t+" AND NOT "+pos+" AND NOT "+pending)
+                elif fit=='work':clauses.append("(NOT "+any_t+" OR "+pos+" OR "+pending+")")
             if q:clauses.append("contains_ci(c.name||' '||COALESCE(c.inn,'')||' '||COALESCE(c.phone,'')||' '||COALESCE(c.email,'')||' '||COALESCE(l.note,''),?)");args.append(q)
             c.create_function('contains_ci',2,lambda s,q:int(q.casefold() in (s or '').casefold()),deterministic=True)
             cond=' AND '.join(clauses);base=' FROM leads l JOIN companies c ON c.id=l.company_id WHERE '+cond
@@ -453,8 +469,56 @@ def make_item(desc,locator,qty=None,unit='',unit_price=None,total=None,basis='',
         total=float((Decimal(str(qty))*Decimal(str(unit_price))).quantize(Decimal('0.01'),rounding=ROUND_HALF_UP));basis='расчет: количество × цена единицы'
     if total is not None and total<0:eligible=False
     return {'locator':locator,'excerpt':desc[:2500],'raw':raw[:2500],'quantity_value':qty,'unit':unit,'unit_price':unit_price,'amount':total,'amount_basis':basis or ('не указана' if total is None else 'явная сумма'),'eligible':eligible,**info}
+def extract_archive(filename,raw):
+    candidates=[];inventory=[];seen=set();budget=0;entry_count=0;unsupported=[]
+    def walk(data,where,depth=0):
+        nonlocal budget,entry_count
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            for info in z.infolist():
+                if info.is_dir():continue
+                entry_count+=1
+                budget+=info.file_size
+                if entry_count>500 or budget>250*1024*1024:raise ValueError("Архив слишком большой после распаковки.")
+                name=info.filename.replace('\\','/');p=Path(name)
+                if p.is_absolute() or '..' in p.parts:raise ValueError("Недопустимый путь внутри ZIP.")
+                ext=p.suffix.lower();loc=where+'/'+name;inventory.append(loc)
+                if info.flag_bits&1:unsupported.append(loc);continue
+                if ext=='.zip':
+                    if depth<2:walk(z.read(info),loc,depth+1)
+                    else:unsupported.append(loc)
+                    continue
+                low=p.name.lower()
+                if re.search(r'нмц[кд]?|проект.*контракт|протокол|колористическ|требовани|егрн|конъюнктурн',low):continue
+                if ext not in ('.xlsx','.csv','.tsv','.txt','.pdf','.zip'):
+                    if re.search(r'смета|сметн|лср',low):unsupported.append(loc)
+                    continue
+                # A true printed local estimate can be named only as an appendix. Probe all XLSX
+                # using validated headers and inventory; PDF/CSV only if expressly named as a local estimate.
+                data=z.read(info)
+                sha=hashlib.sha256(data).hexdigest()
+                if sha in seen:continue
+                seen.add(sha)
+                if ext=='.xlsx':
+                    r=analyze_special(data,lambda records,layouts,sheets:layout_report(records,layouts,sheets,ANALYSIS_PROTOCOL_VERSION,loc,now()))
+                    if r is not None:candidates.append(r);continue
+                if re.search(r'смета|сметн|лср|локальн',low):
+                    candidates.append(extract_estimate(loc,data))
+    walk(raw,filename)
+    if not candidates:return dict(protocol=ANALYSIS_PROTOCOL_VERSION,document=filename,decision="Требует проверки",rows=[],groups={},total=None,model_candidates=[],warnings=["В архиве не найдена читаемая локальная смета. Расчёт НМЦК не заменяет смету."]+(["Есть неподдерживаемые/закрытые вложения."] if unsupported else []),archive_inventory=inventory,analyzed_at=now())
+    if len(candidates)==1:
+        r=candidates[0];r['archive_inventory']=inventory;r['source_estimates']=[r['document']]
+        if unsupported:r['warnings'].append("Часть потенциальных вложений не прочитана: "+", ".join(unsupported[:12]))
+        return r
+    rows=[]
+    for r in candidates:
+        for x in r.get('rows',[]):rows.append(dict(x,locator=r['document']+' / '+x['locator']))
+    return dict(protocol=ANALYSIS_PROTOCOL_VERSION,document=filename,decision="Подходит по смете" if any(r['decision']=="Подходит по смете" for r in candidates) else "Требует проверки",rows=rows,groups={},total=None,source_estimates=[r['document'] for r in candidates],document_reports=[{k:v for k,v in r.items() if k not in ('rows','review_evidence')} for r in candidates],warnings=["Найдено несколько смет. Не суммируем без проверки, что это разные действующие разделы, а не редакции."],archive_inventory=inventory,model_candidates=[x['locator'] for x in rows if x.get('decision')=='review'],analyzed_at=now())
 def extract_estimate(filename,raw):
     ext=Path(filename).suffix.lower();rows=[];warnings=[];tables=0
+    if ext=='.zip':return extract_archive(filename,raw)
+    if ext=='.xlsx':
+        specialized=analyze_special(raw,lambda records,layouts,sheets:layout_report(records,layouts,sheets,ANALYSIS_PROTOCOL_VERSION,filename,now()))
+        if specialized is not None:return specialized
     if ext in ('.xlsx','.csv','.tsv'):
         sheets=parse_workbook(raw,filename)
         for sheet,values in sheets.items():
@@ -524,7 +588,7 @@ def extract_estimate(filename,raw):
     return {'decision':decision,'categories':categories,'model_candidates':[x['locator'] for x in rows if x['decision']=='review'],'review_evidence':[{'locator':x['locator'],'text':x['excerpt'],'codes':x['codes'],'context':x.get('context',[]),'reason':x['status']} for x in rows if x['decision']=='review'],'product_groups':{k:float(v) for k,v in product_groups.items()},'work_groups':{k:float(v) for k,v in work_groups.items()},'protocol':ANALYSIS_PROTOCOL_VERSION,'document':filename,'rows':rows,'groups':{k:float(v) for k,v in groups.items()},'total':float(sum(groups.values(),Decimal(0))) if counted else None,'counted':counted,'unpriced':sum(x['amount'] is None for x in rows),'review':sum(not x['eligible'] for x in rows),'warnings':warnings,'analyzed_at':now()}
 def upload_estimate(path,body):
     raw,filename=decode(body);i=int(body['id'])
-    if Path(filename).suffix.lower() not in ('.xlsx','.csv','.tsv','.txt','.pdf'):raise ValueError('Поддерживаются XLSX, CSV, TSV, TXT, PDF.')
+    if Path(filename).suffix.lower() not in ('.xlsx','.csv','.tsv','.txt','.pdf','.zip'):raise ValueError('Поддерживаются ZIP, XLSX, CSV, TSV, TXT, PDF.')
     if not raw:raise ValueError('Пустой документ')
     sha=hashlib.sha256(raw).hexdigest()
     with connection(path) as c:
@@ -534,6 +598,25 @@ def upload_estimate(path,body):
         # Upload does not analyse a tender. User must explicitly select and press Analyse.
         c.execute("INSERT INTO tender_analysis(tender_id,document_id,status,report,checked_at) VALUES(?,?, 'Документ загружен','{}','') ON CONFLICT(tender_id) DO UPDATE SET document_id=excluded.document_id,status='Документ загружен',report='{}',checked_at=''",(i,doc))
     return {'document_id':doc,'filename':filename}
+def commercial_gate(report,rules=None):
+    rules={**DEFAULT_RULES,**(rules or {})}
+    minimum=max(0,float(rules.get("profile_min",300000)))
+    materials=set(rules["materials"])-{"Дерево","Дерево-алюминий"}
+    rows=report.get("rows",[])
+    eligible=[x for x in rows if x.get("eligible") and len(x.get("materials",[]))==1 and x["materials"][0] in materials]
+    products=[x for x in eligible if x.get("cost_kind")=="product"]
+    amount=sum(x["amount"] for x in products if x.get("amount") is not None)
+    matched_groups={x.get("category") or str(x.get("products")) for x in products}
+    unresolved=any(x.get("decision")=="review" and (set(x.get("materials",[]))&materials or "Не определён" in x.get("materials",[])) for x in rows)
+    incomplete=unresolved or any(x.get("amount") is None for x in products) or any(x.get("cost_kind") in ("assembly","work") and (x.get("category") or str(x.get("products"))) not in matched_groups for x in eligible)
+    if report.get("document_reports") or report.get("decision")=="Требует проверки":status="Требует проверки"
+    elif amount>=minimum and products and amount>0:status="Подходит · от порога"
+    elif incomplete or (eligible and not products):status="Требует проверки цены изделий"
+    elif eligible:status="Не подходит · ниже порога"
+    elif rows and any(x.get("eligible") for x in rows):status="Не подходит · исключённый материал"
+    else:status="Не подходит по документу" if report.get("decision")=="Не подходит по документу" else "Требует проверки"
+    report.update(commercial_decision=status,profile_min=minimum,profile_product_total=round(amount,2) if products else None,profile_materials=sorted(materials))
+    return status
 def analyse_selected(path,ids):
     ids=list(dict.fromkeys(int(i) for i in ids))
     if not ids:raise ValueError('Выберите тендеры галочками')
@@ -543,6 +626,7 @@ def analyse_selected(path,ids):
         with connection(path) as c:
             t=c.execute('SELECT id,title FROM tenders WHERE id=?',(i,)).fetchone()
             if not t:results.append({'id':i,'status':'Тендер не найден'});continue
+            rule_row=c.execute("SELECT value FROM settings WHERE key='rules'").fetchone();rules=json.loads(rule_row[0]) if rule_row else {}
             doc=c.execute('SELECT d.* FROM estimate_documents d LEFT JOIN tender_analysis a ON a.document_id=d.id WHERE d.tender_id=? ORDER BY CASE WHEN a.tender_id=d.tender_id THEN 0 ELSE 1 END,d.id DESC LIMIT 1',(i,)).fetchone()
         if not doc:
             status='Требуется смета';report={'protocol':ANALYSIS_PROTOCOL_VERSION,'warnings':['Документы не загружены; API не подключён.'],'rows':[],'groups':{},'total':None}
@@ -550,7 +634,7 @@ def analyse_selected(path,ids):
         else:
             docid=doc['id']
             try:
-                report=extract_estimate(doc['filename'],doc['content']);status=report['decision']
+                report=extract_estimate(doc['filename'],doc['content']);status=commercial_gate(report,rules)
             except Exception as e:
                 report={'protocol':ANALYSIS_PROTOCOL_VERSION,'document':doc['filename'],'warnings':[str(e)],'rows':[],'groups':{},'total':None};status='Ошибка разбора'
         with connection(path) as c:
@@ -583,7 +667,7 @@ class Handler(BaseHTTPRequestHandler):
             if u.path=='/api/analysis':return self.reply(analysis_detail(self.server.db,int(q['id'])))
             if u.path=='/api/rules':
                 with connection(self.server.db) as c:x=c.execute("SELECT value FROM settings WHERE key='rules'").fetchone()
-                return self.reply(json.loads(x[0]) if x else DEFAULT_RULES)
+                return self.reply({**DEFAULT_RULES,**(json.loads(x[0]) if x else {}),'materials':[m for m in (json.loads(x[0]).get('materials',DEFAULT_RULES['materials']) if x else DEFAULT_RULES['materials']) if m not in ('Дерево','Дерево-алюминий')]})
             self.reply({'error':'Не найдено'},404)
         except Exception as e:self.reply({'error':str(e)},400)
     def do_POST(self):
@@ -611,7 +695,7 @@ class Handler(BaseHTTPRequestHandler):
                     with connection(path) as c:c.execute('UPDATE tenders SET estimate=? WHERE id=?',(json.dumps(rows,ensure_ascii=False),int(b['id'])))
                 return self.reply({'rows':rows})
             if self.path=='/api/rules':
-                r={**DEFAULT_RULES,**b};r['interval']=max(1,min(30,int(r['interval'])))
+                r={**DEFAULT_RULES,**b};r['interval']=max(1,min(30,int(r['interval'])));r['profile_min']=max(0,min(100_000_000_000,float(r['profile_min'])));r['materials']=[m for m in r['materials'] if m not in ('Дерево','Дерево-алюминий')]
                 with connection(path) as c:c.execute("INSERT INTO settings VALUES('rules',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(json.dumps(r,ensure_ascii=False),))
                 return self.reply(r)
             if self.path=='/api/watch/add':

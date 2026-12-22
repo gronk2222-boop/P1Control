@@ -1,7 +1,7 @@
 """Conservative SPK prefilter. No network/model calls; group hints are not a full price database."""
 import re
 
-VERSION = "2.0"
+VERSION = "2.1"
 # Official normative texts, group prefixes; material omitted where group is ambiguous.
 RESOURCE_RULES = [
  ("09.1.01.01","Витражи","Алюминий"),
@@ -11,6 +11,7 @@ RESOURCE_RULES = [
  ("09.4.03.05","Окна","Алюминий"),
  ("09.4.03.07","Окна",None),
  ("07.1.01.01","Двери","Металл"),
+ ("203-8097","Двери","Дерево"), ("21.7-2-32","Двери","Металл"), ("21.7-2-36","Двери","Металл"),
  ("07.1.01.03","Двери","Металл"),
  ("11.2.02.01","Двери","Дерево"),
  ("11.2.02.02","Двери","Дерево"),
@@ -27,6 +28,7 @@ WORK_RULES = [
  ("09-04-009","Витражи",None),
  ("09-04-010","Витражи",None),
  ("09-04-012","Двери","Металл"),
+ ("1.11-3303-9","Двери","Металл"),
  ("09-04-013","Двери",None),
  ("09-04-015","Окна","Алюминий"),
  ("09-04-018","Витражи",None),
@@ -80,6 +82,7 @@ def classify_line(text, code=""):
     if re.search(r"\b(?:балконн\w* двер\w*|блок\w* балконн\w*)",t) and "Двери" in p and "Окна" in p:conflict=True
     fire=bool(FIRE.search(t) or any(r[0] in ("07.1.01.01","09-04-013") for r in resources+works))
     fire_rating=list(dict.fromkeys(x.upper().replace(" ","") for x in re.findall(r"\b(?:eiws|eis|eiw|ei|e)[\s-]*\d{2,3}\b",t,re.I)))
+    if re.search(r"(?:дпм|дмп)[- ]?\d{1,2}[-/]\s*\d{2,3}",t) and not fire_rating:fire_rating=["Марка "+re.search(r"(?:дпм|дмп)[- ]?\d{1,2}[-/]\s*\d{2,3}",t)[0].upper()]
     if REMOVE.search(t):
         scope="Демонтаж / смешанная строка"; decision="review" if NEW.search(REMOVE.sub("",t)) else "excluded"; cost_kind="excluded"
     elif COMPONENT.search(t) or re.search(r"\b(?:мойка|мытье|обслуживание|регулировка)\b",t) or re.search(r"обрамлен\w*\s+проем\w*|гипсокартон\w*\s+перегород|перегород\w*\s+из\s+(?:гкл|гипсокартон)|светильник\w*",t):

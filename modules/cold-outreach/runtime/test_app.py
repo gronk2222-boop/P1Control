@@ -1,4 +1,4 @@
-import base64, io, json, pathlib, sqlite3, tempfile, threading, urllib.request, unittest
+import base64, io, json, pathlib, sqlite3, tempfile, threading, urllib.request, unittest, zipfile
 from openpyxl import Workbook
 import app
 def workbook(rows):
@@ -84,7 +84,7 @@ class TestCRM(unittest.TestCase):
     ['','Монтаж жаростойкой изоляции трубопровода','м2',10,100,1000]])
   app.upload_estimate(self.db,{'id':1,'filename':'winner.xlsx','file':base64.b64encode(data).decode()})
   x=app.analyse_selected(self.db,[1])['results'][0]
-  r=x['report'];self.assertEqual(x['status'],'Подходит по смете');self.assertEqual(r['total'],75000)
+  r=x['report'];self.assertEqual(x['status'],'Требует проверки цены изделий');self.assertEqual(r['total'],75000)
   self.assertEqual(r['rows'][0]['params']['thermal'],'Холодный')
   self.assertTrue(r['rows'][1]['params']['fire']);self.assertEqual(r['rows'][1]['params']['fire_rating'],['EI60'])
   self.assertEqual(r['rows'][2]['decision'],'review');self.assertEqual(r['rows'][3]['decision'],'review')
@@ -107,6 +107,42 @@ class TestCRM(unittest.TestCase):
   self.assertIsNone(classify_line('Монтаж перегородок из ГКЛ с металлическими стойками'))
   self.assertEqual(classify_line('Поставка пластиковых окон')['decision'],'review')
   self.assertEqual(classify_line('Поставка изделий','25.12.10.190')['decision'],'review')
+ def test_real_layout_patterns_synthetic(self):
+  # Form layout reproduced using invented values; no user procurement data in fixture.
+  def grid(cells):
+   row=[None]*16
+   for k,v in cells.items():row[k-1]=v
+   return row
+  ter=workbook([
+   grid({1:"№ п/п",2:"Шифр расценки и коды ресурсов",3:"Наименование работ и затрат",4:"Ед. изм.",5:"Кол-во единиц",11:"Стоимость в текущих ценах"}),
+   grid({1:"Раздел: Замена деревянных дверей"}),
+   grid({1:1,2:"10-01-039-3",3:"Установка блоков в дверных проемах (5 дверей)",4:"100 м2",5:.1}),
+   grid({1:"1,1",2:"203-0205",3:"Дверные блоки",4:"м2",5:-10,11:-1000}),
+   grid({1:"1,2",2:"203-8097",3:"Блоки дверные внутренние фанерованные шпоном",4:"м2",5:10,11:50000}),
+   grid({7:55000,10:60000})])
+  r=app.extract_estimate("demo.xlsx",ter);self.assertEqual(r["total"],60000);self.assertEqual(r["product_groups"]["Двери · Дерево"],50000)
+  self.assertEqual(app.commercial_gate(r),"Не подходит · исключённый материал")
+  grand=workbook([grid({1:"№ п/п",2:"Обоснование",3:"Наименование работ и затрат",8:"Единица измерения",9:"Количество",12:"Сметная стоимость, руб."}),
+   grid({16:"всего в текущем уровне цен"}),
+   grid({1:1,2:"ГЭСН09-04-012-01\nДемонтаж",3:"Установка металлических дверных блоков",8:"м2",11:12}),
+   grid({3:"Всего по позиции",16:19999}),
+   grid({1:2,2:"ГЭСН09-04-012-01",3:"Установка металлических дверных блоков",8:"м2",11:12}),
+   grid({3:"Всего по позиции",16:30000}),
+   grid({1:3,2:"ФСБЦ-07.1.01.03-0001",3:"Блок дверной стальной внутренний, площадь 2 м2, без доводчика",8:"м2",11:12,14:30000,16:360000}),
+   grid({3:"Всего по позиции",16:360000})])
+  z=io.BytesIO()
+  with zipfile.ZipFile(z,"w") as a:
+   a.writestr("Приложение к ООЗ.xlsx",grand);a.writestr("Расчет НМЦК.xlsx",workbook([["НМЦК",999999999]]))
+  r=app.extract_estimate("demo.zip",z.getvalue());self.assertEqual(r["total"],390000);self.assertEqual(r["product_groups"]["Двери · Металл"],360000)
+  self.assertEqual(app.commercial_gate(r),"Подходит · от порога")
+  self.assertEqual(r["rows"][0]["decision"],"excluded")
+  self.assertEqual(r["rows"][-1]["piece_count"],6)
+  self.assertEqual(app.commercial_gate(r,{"profile_min":500000}),"Не подходит · ниже порога")
+  sn=workbook([grid({1:"№ п/п",2:"Шифр стоимостного норматива и коды ресурсов",3:"Наименование работ и затрат",4:"Единица измерения",5:"Кол-во единиц",10:"ВСЕГО затрат, руб."}),
+   grid({1:1,2:"1.11-3303-9-2/8",3:"Установка противопожарных металлических дверных блоков ДПМ-02-60",4:"10 шт.",5:.1}),grid({9:18000}),
+   grid({1:2,2:"1.11-3303-9-2/8",3:"Установка противопожарных металлических дверных блоков ДПМ-02-60",4:"10 шт.",5:.1}),grid({9:18000})])
+  r=app.extract_estimate("demo.xlsx",sn);self.assertEqual(r["total"],36000);self.assertEqual(len(r["rows"]),2);self.assertEqual(r["rows"][0]["normalized_quantity"],1)
+  self.assertEqual(app.commercial_gate(r),"Требует проверки цены изделий")
  def test_http(self):
   srv=app.ThreadingHTTPServer(('127.0.0.1',0),app.Handler);srv.db=self.db
   thread=threading.Thread(target=srv.serve_forever,daemon=True);thread.start()
