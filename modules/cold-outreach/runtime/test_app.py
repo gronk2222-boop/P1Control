@@ -70,6 +70,43 @@ class TestCRM(unittest.TestCase):
   self.assertEqual(app.analysis_detail(self.db,1)['report']['total'],53000)
   txt=app.extract_estimate('demo.txt','Поставка окон ПВХ 4 м², сумма позиции 12000 руб.\nДемонтаж дверей алюминиевых 2 шт., сумма 3000 руб.'.encode())
   self.assertEqual(txt['total'],12000)
+ def test_strict_codes_text_and_winner(self):
+  with app.connection(self.db) as c:
+   c.execute("INSERT INTO tenders(identity,number,title,nmck,watch) VALUES('winner','demo-winner','Выигранная закупка',1000000,0)")
+  data=workbook([['Обоснование','Наименование работ','Ед. изм.','Количество','Цена за единицу','Стоимость всего'],
+    ['ФСБЦ09.1.01.01-0050','Витраж из алюминиевого профиля без термовставки','м2',10,5000,50000],
+    ['07.1.01.01-0002','ДПМ EI60 1300х2100 двупольная','шт',2,10000,20000],
+    ['ГЭСН09-04-013-04','Установка противопожарных дверей','м2',4,1000,4000],
+    ['09.4.03.05-1060','Поставка окон ПВХ','м2',2,10000,20000],
+    ['','Демонтаж алюминиевых витражей','м2',10,100,1000],
+    ['','Установка доводчика двери','шт',2,100,200],
+    ['','Поставка алюминиевых витражей RAL 7024 с двустворчатой дверью EIS60 2000x2500','м2',5,1000,5000],
+    ['','Монтаж жаростойкой изоляции трубопровода','м2',10,100,1000]])
+  app.upload_estimate(self.db,{'id':1,'filename':'winner.xlsx','file':base64.b64encode(data).decode()})
+  x=app.analyse_selected(self.db,[1])['results'][0]
+  r=x['report'];self.assertEqual(x['status'],'Подходит по смете');self.assertEqual(r['total'],75000)
+  self.assertEqual(r['rows'][0]['params']['thermal'],'Холодный')
+  self.assertTrue(r['rows'][1]['params']['fire']);self.assertEqual(r['rows'][1]['params']['fire_rating'],['EI60'])
+  self.assertEqual(r['rows'][2]['decision'],'review');self.assertEqual(r['rows'][3]['decision'],'review')
+  self.assertEqual(r['rows'][4]['decision'],'excluded');self.assertEqual(r['rows'][5]['decision'],'excluded')
+  self.assertEqual(r['rows'][6]['products'],['Витражи'])
+  self.assertEqual(len(r['model_candidates']),2)
+  n=app.extract_estimate('unrelated.xlsx',workbook([['Наименование','Количество','Итого'],['Демонтаж алюминиевых окон',5,3000],['Устройство дорожного покрытия',5,2000]]))
+  self.assertEqual(n['decision'],'Не подходит по документу')
+  self.assertEqual(app.extract_estimate('unknown.txt','Без текста сметы'.encode())['decision'],'Требует проверки')
+ def test_expanded_categories(self):
+  from estimate_rules import classify_line
+  for text,code,category in [
+    ('Поставка перегородки из ПВХ с дверным блоком','11.3.03.15-1048','ПВХ · Перегородки'),
+    ('Устройство зенитных противопожарных фонарей из алюминия EIW60','','Противопожарные · Алюминий · Фонари'),
+    ('Поставка алюминиевых противопожарных перегородок EI60','','Противопожарные · Алюминий · Перегородки'),
+    ('Поставка технических дверей стальных','','Металл · Технические двери'),
+    ('Поставка ДМП EI60','','Противопожарные · Металл · Двери')]:
+   item=classify_line(text,code);self.assertEqual(item['category'],category);self.assertEqual(item['decision'],'match')
+  self.assertIsNone(classify_line('Монтаж фонарей уличного освещения'))
+  self.assertIsNone(classify_line('Монтаж перегородок из ГКЛ с металлическими стойками'))
+  self.assertEqual(classify_line('Поставка пластиковых окон')['decision'],'review')
+  self.assertEqual(classify_line('Поставка изделий','25.12.10.190')['decision'],'review')
  def test_http(self):
   srv=app.ThreadingHTTPServer(('127.0.0.1',0),app.Handler);srv.db=self.db
   thread=threading.Thread(target=srv.serve_forever,daemon=True);thread.start()

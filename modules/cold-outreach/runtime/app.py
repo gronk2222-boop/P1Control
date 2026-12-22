@@ -6,6 +6,7 @@ from datetime import datetime, date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from openpyxl import load_workbook
+from estimate_rules import classify_line, VERSION as RULE_VERSION
 
 ROOT = Path(__file__).resolve().parent
 LIMIT = 25 * 1024 * 1024
@@ -63,17 +64,19 @@ CREATE INDEX IF NOT EXISTS tenders_watch ON tenders(watch,next_check,id);
 CREATE INDEX IF NOT EXISTS tenders_watch_amount ON tenders(watch,nmck,id);
 CREATE INDEX IF NOT EXISTS calls_lead ON calls(lead_id,id);
 """
-ANALYSIS_PROTOCOL_VERSION='1.0'
+ANALYSIS_PROTOCOL_VERSION=RULE_VERSION
 ANALYSIS_PROTOCOL = [
  'Анализировать только явно выбранные тендеры. Зафиксировать номер/лот, дату и источник, актуальную редакцию сметы.',
+ 'Смотреть код ГЭСН/ФЕР/ТСН и ФСБЦ/КСР вместе с полным текстом позиции. Коды работ не доказывают материал; противоречия и неизвестные марки отправлять на сверку.',
  'Использовать локально загруженную сметную документацию; не брать цену всего контракта как стоимость окон и дверей.',
  'Учитывать только поставку/изготовление/монтаж новых оконных, дверных и витражных конструкций. Демонтаж, ремонт без замены, общие сопутствующие работы выделять отдельно.',
- 'Материал (алюминий, металл/сталь, ПВХ, дерево) подтверждать из той же позиции, иначе «Не определён». Не распределять смешанную строку произвольно.',
+ 'Материал и огнестойкость подтверждать по коду ресурса и тексту. Извлекать размеры, EI/EIS/EIW, теплоразрыв, RAL, створки. Не распределять смешанную строку произвольно.',
+ 'Решение: подходит по смете, требует проверки, либо не подходит по прочитанному документу. Отсутствие файла или OCR не означает отсутствие нужных позиций. Проверка актуальности и победителя отдельно.',
  'Для позиции фиксировать лист/страницу/строку, формулировку, количество, единицу, цену единицы и итог. Итог брать из однозначного столбца итого/всего либо явно обозначенной суммы; количество × цена только если обе величины подтверждены.',
  'Не суммировать общие итоги, дубли, демонтаж, смешанные/неясные строки; смета без цены или нечитаемый скан не равны нулю. Не пересчитывать НДС, коэффициенты и скидки без исходных оснований.',
  'Сгруппировать подтверждённые суммы по изделию и материалу. Дать отдельные строки без стоимости и требующие ручной проверки, краткую выписку с доказательствами. Использовать для обзвона после актуализации победителя.'
 ]
-DEFAULT_RULES={'region':'Москва, Московская область','products':['Окна','Двери','Витражи'],'materials':['Алюминий','Металл','ПВХ','Дерево'],'interval':2,'min':'','max':'','unknown':True}
+DEFAULT_RULES={'region':'Москва, Московская область','products':['Окна','Двери','Витражи','Перегородки','Фонари','Фасады'],'materials':['Алюминий','Металл','ПВХ','Дерево'],'interval':2,'min':'','max':'','unknown':True}
 def now(): return datetime.now().astimezone().isoformat(timespec='minutes')
 def val(x):
     if x is None: return ''
@@ -404,17 +407,11 @@ def edit(path,body):
     return {'ok':True}
 def classify(text):
     out=[]
-    patterns={'Окна':r'окон|окн[аоыуе]','Двери':r'двер','Витражи':r'витраж'}
-    mats={'Алюминий':r'алюмин|алюм[.\s]','Металл':r'металл(?!опластик)|стал[ьие]|железн','ПВХ':r'пвх|pvc|поливинилхлорид|металлопластик','Дерево':r'деревян|древесин|массив|шпон'}
     for idx,line in enumerate(text.splitlines(),1):
-        p=[n for n,rx in patterns.items() if re.search(rx,line,re.I)]
-        if not p:continue
-        m=[n for n,rx in mats.items() if re.search(rx,line,re.I)] or ['Не определён']
-        removal=bool(re.search('демонтаж|разборк|сняти',line,re.I))
-        purchase=bool(re.search('поставк|приобрет|закупк|монтаж|установк|замен|изготовлен',re.sub('демонтаж','',line,flags=re.I),re.I))
-        status='Демонтаж — не поставка' if removal and not purchase else 'Уточнить смешанную строку' if removal else 'Признак поставки/монтажа' if purchase else 'Не подтверждена поставка'
+        item=classify_line(line)
+        if not item:continue
         qty=[x.group(0) for x in re.finditer(r'\d+(?:[.,]\d+)?\s*(?:шт\.?|м²|м2|кв\.?\s*м\.?|компл\.?)(?![а-яa-z])',line,re.I)]
-        out.append(dict(line=idx,excerpt=line[:2000],products=p,materials=m,quantity=qty,status=status))
+        out.append(dict(line=idx,excerpt=line[:2000],quantity=qty,**item))
     return out
 # Strict local estimate extraction. The output is evidence, not an AI guess.
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -440,28 +437,22 @@ def estimate_column_map(values):
     out={}
     for i,raw in enumerate(values):
         h=norm(raw)
-        if h in ('наименование работ','наименование работ и затрат','наименование материалов','наименование и характеристика','наименование','наименование затрат','наименование позиции','описание','позиция сметы','работы','наименование ресурса'):out.setdefault('description',i)
+        if h in ('обоснование','шифр','код','код ресурса','шифр нормы','шифр расценки','номер расценки','обоснование расценки','шифр и номер позиции норматива'):out.setdefault('code',i)
+        elif h in ('наименование работ','наименование работ и затрат','наименование материалов','наименование и характеристика','наименование','наименование затрат','наименование позиции','описание','позиция сметы','работы','наименование ресурса'):out.setdefault('description',i)
         elif h in ('ед изм','единица измерения','единица','ед','ед измерения'):out.setdefault('unit',i)
         elif h in ('количество','кол во','объем','объём','количество единиц'):out.setdefault('qty',i)
         elif h in ('цена за единицу','цена ед','цена единицы','стоимость единицы','цена за ед','единичная цена','цена'):out.setdefault('unit_price',i)
         elif h in ('итого','всего','сумма','стоимость всего','стоимость руб','сумма руб','итоговая стоимость','стоимость позиции','стоимость работ всего','итого по позиции','всего стоимость','стоимость всего руб','общая стоимость','всего руб','итог'):out.setdefault('total',i)
     return out
-def make_item(desc,locator,qty=None,unit='',unit_price=None,total=None,basis='',raw=''):
-    p,m,scope=material_products(desc)
-    if not p:return None
+def make_item(desc,locator,qty=None,unit='',unit_price=None,total=None,basis='',raw='',code=''):
     if re.match(r'^\s*(итого|всего|subtotal|total|в том числе|накладные расходы|сметная прибыль)',desc,re.I):return None
-    if re.search(r'демонтаж|разборк|сняти',desc,re.I):
-        scope='Демонтаж / смешанная строка'
-    elif re.search(r'ремонт|окраск|герметизац|регулировк|реставрац',desc,re.I) and not re.search(r'поставк|замен|приобрет|закупк|изготовлен|установк',desc,re.I):
-        scope='Ремонт без подтверждённой замены'
-    elif re.search(r'поставк|приобрет|закупк|монтаж|установк|замен|изготовлен|оконн.*блок|дверн.*блок',desc,re.I):
-        scope='Кандидат: новая конструкция'
-    else:scope='Вид работ не подтверждён'
-    eligible=scope=='Кандидат: новая конструкция' and len(p)==1 and len(m)==1 and m[0]!='Не определён'
+    info=classify_line(desc,code)
+    if not info:return None
+    eligible=info['decision']=='match'
     if total is None and qty is not None and qty>0 and unit_price is not None and unit_price>=0:
         total=float((Decimal(str(qty))*Decimal(str(unit_price))).quantize(Decimal('0.01'),rounding=ROUND_HALF_UP));basis='расчет: количество × цена единицы'
     if total is not None and total<0:eligible=False
-    return {'locator':locator,'excerpt':desc[:2500],'raw':raw[:2500],'products':p,'materials':m,'quantity_value':qty,'unit':unit,'unit_price':unit_price,'amount':total,'amount_basis':basis or ('не указана' if total is None else 'явная сумма'),'status':scope,'eligible':eligible}
+    return {'locator':locator,'excerpt':desc[:2500],'raw':raw[:2500],'quantity_value':qty,'unit':unit,'unit_price':unit_price,'amount':total,'amount_basis':basis or ('не указана' if total is None else 'явная сумма'),'eligible':eligible,**info}
 def extract_estimate(filename,raw):
     ext=Path(filename).suffix.lower();rows=[];warnings=[];tables=0
     if ext in ('.xlsx','.csv','.tsv'):
@@ -477,8 +468,11 @@ def extract_estimate(filename,raw):
                     desc=v('description')
                     # The amount column used is explicit; don't sum bare "стоимость"/ambiguous totals.
                     unit=v('unit');qty=decimal_qty(v('qty'));up=rub(v('unit_price'));total=rub(v('total'))
-                    item=make_item(desc,f'{sheet}, строка {i}',qty,unit,up,total,'столбец «итого/всего»' if total is not None else '', ' | '.join(val(x) for x in r))
-                    if item and any((qty is not None,up is not None,total is not None)):rows.append(item)
+                    item=make_item(desc,f'{sheet}, строка {i}',qty,unit,up,total,'столбец «итого/всего»' if total is not None else '', ' | '.join(val(x) for x in r),v('code'))
+                    if item and (qty is not None or up is not None or total is not None or v('code') or item['decision']=='review'):
+                        if item['decision']=='review':
+                            item['context']=[{'locator':f'{sheet}, строка {j+1}','text':' | '.join(val(x) for x in values[j])[:1200]} for j in range(max(header_line,i-3),min(len(values),i+2)) if j!=i-1]
+                        rows.append(item)
                 else:
                     line=' | '.join(val(x) for x in r if val(x))
                     item=make_item(line,f'{sheet}, строка {i}')
@@ -501,31 +495,40 @@ def extract_estimate(filename,raw):
             pages=[('текст',txt)]
         else:raise ValueError('Смета: XLSX, CSV, TSV, TXT или текстовый PDF.')
         for name,text in pages:
-            for i,line in enumerate(text.splitlines(),1):
+            lines=text.splitlines()
+            for i,line in enumerate(lines,1):
                 q=re.search(r'(\d+(?:[.,]\d+)?)\s*(шт\.?|м²|м2|кв\.?\s*м\.?|компл\.?)',line,re.I)
                 a=re.search(r'(?:стоимость всего|итого по позиции|итого|сумма позиции|сумма)\s*[:=]?\s*([0-9][0-9 \u00a0]*(?:[.,][0-9]{1,2})?)\s*(?:₽|руб(?:\.|лей)?)',line,re.I)
                 u=re.search(r'(?:цена за единицу|цена за ед\.?|цена единицы)\s*[:=]?\s*([0-9][0-9 \u00a0]*(?:[.,][0-9]{1,2})?)\s*(?:₽|руб(?:\.|лей)?)',line,re.I)
                 item=make_item(line,f'{name}, строка {i}',decimal_qty(q[1]) if q else None,q[2] if q else '',rub(u[1]) if u else None,rub(a[1]) if a else None,'явно указанная сумма позиции' if a else '')
-                if item:rows.append(item)
+                if item:
+                    if item['decision']=='review':item['context']=[{'locator':f'{name}, строка {j+1}','text':lines[j][:1200]} for j in range(max(0,i-3),min(len(lines),i+2)) if j!=i-1]
+                    rows.append(item)
     # Duplicates/subtotals uncertain: flag exact repeated content+quantity+price as review; don't assume sums additive.
-    seen=set();groups={};counted=0
+    seen=set();groups={};product_groups={};work_groups={};categories={};counted=0
     for item in rows:
         key=(norm(item['excerpt']),item['quantity_value'],item['unit'],item['unit_price'],item['amount'])
         if key in seen:item['eligible']=False;item['status']='Повторяющаяся формулировка — сверить дубль'
         seen.add(key)
         if item['eligible'] and item['amount'] is not None:
-            k=item['products'][0]+' · '+item['materials'][0];groups[k]=groups.get(k,Decimal(0))+Decimal(str(item['amount']));counted+=1
+            k=item['products'][0]+' · '+item['materials'][0];groups[k]=groups.get(k,Decimal(0))+Decimal(str(item['amount'])); bucket=work_groups if item['cost_kind']=='work' else product_groups;bucket[k]=bucket.get(k,Decimal(0))+Decimal(str(item['amount']));counted+=1
+            cat=item['category'];categories.setdefault(cat,{'products':0.0,'works':0.0,'positions':0});categories[cat]['works' if item['cost_kind']=='work' else 'products']+=item['amount'];categories[cat]['positions']+=1
+    overlap=set(product_groups)&set(work_groups)
+    if overlap:
+        for k in overlap:groups[k]=product_groups[k]
+        warnings.append('Для одинаковой категории изделие и монтаж могут пересекаться по сметной стоимости. В сводке оставлена стоимость изделий; работы показаны отдельно, без повторного суммирования.')
     if any(not x['eligible'] for x in rows):warnings.append('Смешанные, неясные и повторяющиеся строки не суммируются; оставлены для сверки.')
     if any(x['amount'] is None for x in rows):warnings.append('Есть позиции без явно определённой стоимости.')
     if not rows:warnings.append('Целевые позиции в извлечённом тексте не найдены; это не подтверждает их отсутствие во всей документации.')
-    return {'protocol':ANALYSIS_PROTOCOL_VERSION,'document':filename,'rows':rows,'groups':{k:float(v) for k,v in groups.items()},'total':float(sum(groups.values(),Decimal(0))) if counted else None,'counted':counted,'unpriced':sum(x['amount'] is None for x in rows),'review':sum(not x['eligible'] for x in rows),'warnings':warnings,'analyzed_at':now()}
+    decision='Подходит по смете' if any(x['decision']=='match' for x in rows) else 'Требует проверки' if any(x['decision']=='review' for x in rows) or not tables else 'Не подходит по документу'
+    return {'decision':decision,'categories':categories,'model_candidates':[x['locator'] for x in rows if x['decision']=='review'],'review_evidence':[{'locator':x['locator'],'text':x['excerpt'],'codes':x['codes'],'context':x.get('context',[]),'reason':x['status']} for x in rows if x['decision']=='review'],'product_groups':{k:float(v) for k,v in product_groups.items()},'work_groups':{k:float(v) for k,v in work_groups.items()},'protocol':ANALYSIS_PROTOCOL_VERSION,'document':filename,'rows':rows,'groups':{k:float(v) for k,v in groups.items()},'total':float(sum(groups.values(),Decimal(0))) if counted else None,'counted':counted,'unpriced':sum(x['amount'] is None for x in rows),'review':sum(not x['eligible'] for x in rows),'warnings':warnings,'analyzed_at':now()}
 def upload_estimate(path,body):
     raw,filename=decode(body);i=int(body['id'])
     if Path(filename).suffix.lower() not in ('.xlsx','.csv','.tsv','.txt','.pdf'):raise ValueError('Поддерживаются XLSX, CSV, TSV, TXT, PDF.')
     if not raw:raise ValueError('Пустой документ')
     sha=hashlib.sha256(raw).hexdigest()
     with connection(path) as c:
-        if not c.execute('SELECT 1 FROM tenders WHERE id=? AND watch=1',(i,)).fetchone():raise ValueError('Тендер не найден в наблюдении')
+        if not c.execute('SELECT 1 FROM tenders WHERE id=?',(i,)).fetchone():raise ValueError('Тендер не найден')
         c.execute('INSERT OR IGNORE INTO estimate_documents(tender_id,filename,sha,content,uploaded_at) VALUES(?,?,?,?,?)',(i,filename,sha,raw,now()))
         doc=c.execute('SELECT id FROM estimate_documents WHERE tender_id=? AND sha=?',(i,sha)).fetchone()[0]
         # Upload does not analyse a tender. User must explicitly select and press Analyse.
@@ -538,8 +541,8 @@ def analyse_selected(path,ids):
     results=[]
     for i in ids:
         with connection(path) as c:
-            t=c.execute('SELECT id,title FROM tenders WHERE id=? AND watch=1',(i,)).fetchone()
-            if not t:results.append({'id':i,'status':'Нет в активном наблюдении'});continue
+            t=c.execute('SELECT id,title FROM tenders WHERE id=?',(i,)).fetchone()
+            if not t:results.append({'id':i,'status':'Тендер не найден'});continue
             doc=c.execute('SELECT d.* FROM estimate_documents d LEFT JOIN tender_analysis a ON a.document_id=d.id WHERE d.tender_id=? ORDER BY CASE WHEN a.tender_id=d.tender_id THEN 0 ELSE 1 END,d.id DESC LIMIT 1',(i,)).fetchone()
         if not doc:
             status='Требуется смета';report={'protocol':ANALYSIS_PROTOCOL_VERSION,'warnings':['Документы не загружены; API не подключён.'],'rows':[],'groups':{},'total':None}
@@ -547,7 +550,7 @@ def analyse_selected(path,ids):
         else:
             docid=doc['id']
             try:
-                report=extract_estimate(doc['filename'],doc['content']);status='Разобрана · нужна сверка' if report['rows'] else 'Нужно уточнить документ'
+                report=extract_estimate(doc['filename'],doc['content']);status=report['decision']
             except Exception as e:
                 report={'protocol':ANALYSIS_PROTOCOL_VERSION,'document':doc['filename'],'warnings':[str(e)],'rows':[],'groups':{},'total':None};status='Ошибка разбора'
         with connection(path) as c:
