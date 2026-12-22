@@ -1,0 +1,15 @@
+import fs from 'node:fs'; import vm from 'node:vm'; import assert from 'node:assert/strict';
+const html=fs.readFileSync(new URL('./preview.html',import.meta.url),'utf8');
+const parts=[...html.matchAll(/<script(?:[^>]*)>([\s\S]*?)<\/script>/g)];
+const data=JSON.parse(parts[0][1]);assert.equal(data.companies.length,4);assert.equal(data.unresolved.length,2);
+assert.ok(data.companies.every(c=>c.id.startsWith('demo-')&&c.emails.every(e=>e.endsWith('@example.invalid'))&&!c.phones.length));
+const elements={};const element=id=>elements[id]??={value:'',innerHTML:'',textContent:'',className:'',dataset:{},disabled:false,classList:{toggle(){},add(){},remove(){}},addEventListener(){},insertAdjacentHTML(){},scrollTop:0,showModal(){},close(){}};
+element('data').textContent=parts[0][1];element('sort').value='tenders';
+const storage=new Map();const context=vm.createContext({console,Intl,Date,JSON,URL,structuredClone,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},document:{getElementById:element,querySelectorAll:()=>[]},setTimeout:()=>0});vm.runInContext(parts[1][1],context);
+let count=()=> (element('table').innerHTML.match(/class="main /g)||[]).length;
+assert.equal(count(),2);
+vm.runInContext("funnel='izhs';switchTab('leads')",context);assert.equal(count(),1);assert.ok(element('table').innerHTML.includes('АНАЛИЗ'));
+vm.runInContext("switchTab('reserve')",context);assert.equal(count(),1);vm.runInContext("funnel='watch';switchTab('unresolved');showRules()",context);assert.equal(count(),2);assert.ok(element('dialog').innerHTML.includes('каждые 2 дня'));
+const rows=vm.runInContext("classifyEstimate('Поставка окон из алюминия 5 шт.\\nМонтаж дверей стальных 2 шт.\\nУстановка окон ПВХ 4 м²\\nПоставка двери деревянной 3 шт.\\nДемонтаж окон 7 шт.')",context);
+assert.equal(rows.length,5);assert.deepEqual(Array.from(rows.slice(0,4).map(x=>x.materials[0])),['Алюминий','Металл','ПВХ','Дерево']);assert.equal(rows[4].status,'Демонтаж — не поставка');assert.equal(vm.runInContext("targetCandidate(classifyEstimate('Демонтаж окна 2 шт.')[0])",context),false);
+console.log('PASS: synthetic data only, separated funnels, rules, analysis entry point, estimate classification and demolition distinction.');

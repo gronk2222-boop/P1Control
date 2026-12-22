@@ -1,0 +1,20 @@
+# Real data and secrets must NEVER get into the public repository.
+/data/
+/imports/
+/exports/
+/documents/
+/backups/
+/logs/
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.xlsx
+*.xls
+*.csv
+*.tsv
+.env
+.env.*
+*.key
+*.pem
