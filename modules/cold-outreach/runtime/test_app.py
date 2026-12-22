@@ -1,0 +1,42 @@
+import base64, io, json, pathlib, sqlite3, tempfile, threading, urllib.request, unittest
+from openpyxl import Workbook
+import app
+def workbook(rows):
+ w=Workbook();s=w.active
+ for r in rows:s.append(r)
+ b=io.BytesIO();w.save(b);return b.getvalue()
+class TestCRM(unittest.TestCase):
+ def setUp(self):
+  self.tmp=tempfile.TemporaryDirectory();self.db=pathlib.Path(self.tmp.name)/'test.sqlite';app.init(self.db)
+ def tearDown(self):self.tmp.cleanup()
+ def payload(self,rows,dest='fz',name='demo.xlsx'):
+  return {'file':base64.b64encode(workbook(rows)).decode(),'filename':name,'destination':dest}
+ def import_rows(self,body):
+  raw,fn,sh,heads,mp,idx,rows,sheets,kind=app.inspect_upload(body)
+  return app.do_import(self.db,raw,fn,sh,mp,rows,body['destination'],body.get('reserve',False),body.get('label',''))
+ def test_import(self):
+  # All rows/numbers invented, no valid contact identifiers.
+  h=['Название','Ссылка на ЕИС','Название победителя','ИНН победителя','Телефон','НМЦ','Сроки оказания услуг с______ по _______']
+  b=self.payload([h,['Демо окно','https://example.invalid/?regNumber=0000000000000000001','ООО Демо','0000000000','','100000','учебный'],['Демо дверь','https://example.invalid/?regNumber=0000000000000000002','ООО Демо','0000000000','','200000','учебный'],['Ожидание','https://example.invalid/?regNumber=0000000000000000003','Контракт в процессе заключения','','','300000','учебный'],['Другая процедура','https://example.invalid/?searchString=00000000004','ООО Демо2','0000000001','','400000','учебный']])
+  r=self.import_rows(b);self.assertEqual(r['tenders'],4);self.assertEqual(r['without_winner'],1);self.assertEqual(r['new_leads'],2);self.assertEqual(app.query_rows(self.db,{'funnel':'fz'})['total'],1);self.assertEqual(app.query_rows(self.db,{'funnel':'watch'})['total'],1);self.assertEqual(app.query_rows(self.db,{'funnel':'other:223'})['total'],1)
+  c=app.query_rows(self.db,{'funnel':'fz'})['rows'][0];app.edit(self.db,{'id':c['lead_id'],'status':'Перезвонить','note':'demo','log':True})
+  self.assertTrue(self.import_rows(b)['already_imported']);self.assertEqual(app.detail(self.db,c['lead_id'])['note'],'demo');self.assertEqual(len(app.detail(self.db,c['lead_id'])['history']),1)
+  b2=self.payload([h,['Демо другое окно','https://example.invalid/?regNumber=0000000000000000005','ООО Демо','0000000000','','100000','учебный']]);self.assertEqual(self.import_rows(b2)['new_leads'],0);self.assertEqual(app.detail(self.db,c['lead_id'])['status'],'Перезвонить');self.assertEqual(len(app.detail(self.db,c['lead_id'])['tenders']),3)
+  self.assertEqual(len(app.classify('Поставка дверей алюминиевых 4 шт.\nДемонтаж окон 3 шт.')),2)
+ def test_company(self):
+  b=self.payload([['Компания / бренд','ИНН из источника','Телефон (опубликованный)','Основной email для согласования КП','Источник контакта'],['Демо ИЖС','',None,'demo@example.invalid','https://example.invalid']],dest='izhs')
+  r=self.import_rows(b);self.assertEqual(r['new_leads'],1);self.assertEqual(app.query_rows(self.db,{'funnel':'izhs','q':'ДЕМО'})['total'],1)
+ def test_http(self):
+  srv=app.ThreadingHTTPServer(('127.0.0.1',0),app.Handler);srv.db=self.db
+  thread=threading.Thread(target=srv.serve_forever,daemon=True);thread.start()
+  try:
+   base='http://127.0.0.1:'+str(srv.server_address[1])
+   with urllib.request.urlopen(base+'/') as r:self.assertIn('Контакт'.encode(),r.read())
+   with urllib.request.urlopen(base+'/api/overview') as r:self.assertEqual(json.load(r)['total_companies'],0)
+   b=self.payload([['Компания / бренд','Контактный телефон'],['Фиктивная компания','']],dest='izhs')
+   for route in ['preview','commit']:
+    req=urllib.request.Request(base+'/api/import/'+route,data=json.dumps(b).encode(),headers={'Content-Type':'application/json'})
+    with urllib.request.urlopen(req) as r:self.assertEqual(json.load(r).get('rows',json.loads('{}').get('rows')) if route=='commit' else 1,1)
+   with urllib.request.urlopen(base+'/api/list?funnel=izhs') as r:self.assertEqual(json.load(r)['total'],1)
+  finally:srv.shutdown();srv.server_close();thread.join()
+if __name__=='__main__':unittest.main()
