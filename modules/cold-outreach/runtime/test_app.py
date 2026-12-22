@@ -16,16 +16,27 @@ class TestCRM(unittest.TestCase):
   return app.do_import(self.db,raw,fn,sh,mp,rows,body['destination'],body.get('reserve',False),body.get('label',''))
  def test_import(self):
   # All rows/numbers invented, no valid contact identifiers.
-  h=['Название','Ссылка на ЕИС','Название победителя','ИНН победителя','Телефон','НМЦ','Сроки оказания услуг с______ по _______']
-  b=self.payload([h,['Демо окно','https://example.invalid/?regNumber=0000000000000000001','ООО Демо','0000000000','','100000','учебный'],['Демо дверь','https://example.invalid/?regNumber=0000000000000000002','ООО Демо','0000000000','','200000','учебный'],['Ожидание','https://example.invalid/?regNumber=0000000000000000003','Контракт в процессе заключения','','','300000','учебный'],['Другая процедура','https://example.invalid/?searchString=00000000004','ООО Демо2','0000000001','','400000','учебный']])
+  h=['Название','Ссылка на ЕИС','Название победителя','ИНН победителя','Телефон','НМЦ','Сроки оказания услуг с______ по _______','Дата публикации']
+  b=self.payload([h,['Демо окно','https://example.invalid/?regNumber=0000000000000000001','ООО Демо','0000000000','','100000','учебный',app.date.today().isoformat()],['Демо дверь','https://example.invalid/?regNumber=0000000000000000002','ООО Демо','0000000000','','200000','учебный',app.date.today().isoformat()],['Ожидание','https://example.invalid/?regNumber=0000000000000000003','Контракт в процессе заключения','','','300000','учебный',app.date.today().isoformat()],['Другая процедура','https://example.invalid/?searchString=00000000004','ООО Демо2','0000000001','','400000','учебный',app.date.today().isoformat()]])
   r=self.import_rows(b);self.assertEqual(r['tenders'],4);self.assertEqual(r['without_winner'],1);self.assertEqual(r['new_leads'],2);self.assertEqual(app.query_rows(self.db,{'funnel':'fz'})['total'],1);self.assertEqual(app.query_rows(self.db,{'funnel':'watch'})['total'],1);self.assertEqual(app.query_rows(self.db,{'funnel':'other:223'})['total'],1)
   c=app.query_rows(self.db,{'funnel':'fz'})['rows'][0];app.edit(self.db,{'id':c['lead_id'],'status':'Перезвонить','note':'demo','log':True})
   self.assertTrue(self.import_rows(b)['already_imported']);self.assertEqual(app.detail(self.db,c['lead_id'])['note'],'demo');self.assertEqual(len(app.detail(self.db,c['lead_id'])['history']),1)
-  b2=self.payload([h,['Демо другое окно','https://example.invalid/?regNumber=0000000000000000005','ООО Демо','0000000000','','100000','учебный']]);self.assertEqual(self.import_rows(b2)['new_leads'],0);self.assertEqual(app.detail(self.db,c['lead_id'])['status'],'Перезвонить');self.assertEqual(len(app.detail(self.db,c['lead_id'])['tenders']),3)
+  b2=self.payload([h,['Демо другое окно','https://example.invalid/?regNumber=0000000000000000005','ООО Демо','0000000000','','100000','учебный',app.date.today().isoformat()]]);self.assertEqual(self.import_rows(b2)['new_leads'],0);self.assertEqual(app.detail(self.db,c['lead_id'])['status'],'Перезвонить');self.assertEqual(len(app.detail(self.db,c['lead_id'])['tenders']),3)
   self.assertEqual(len(app.classify('Поставка дверей алюминиевых 4 шт.\nДемонтаж окон 3 шт.')),2)
  def test_company(self):
   b=self.payload([['Компания / бренд','ИНН из источника','Телефон (опубликованный)','Основной email для согласования КП','Источник контакта'],['Демо ИЖС','',None,'demo@example.invalid','https://example.invalid']],dest='izhs')
   r=self.import_rows(b);self.assertEqual(r['new_leads'],1);self.assertEqual(app.query_rows(self.db,{'funnel':'izhs','q':'ДЕМО'})['total'],1)
+ def test_hyperlinks_and_window(self):
+  w=Workbook();ws=w.active;ws.append(['Название','Ссылка на ЕИС','Дата публикации','Название победителя'])
+  today=app.date.today().isoformat()
+  ws.append(['Демо окна','ЕИС',today,''])
+  ws['B2'].hyperlink='https://zakupki.kontur.ru/api/redirect?url=https%3A%2F%2Fzakupki.gov.ru%2Fepz%2Forder%2Fnotice%2Fea20%2Fview%2Fcommon-info.html%3FregNumber%3D0000000000000000001&token=dummy-test-token&metrics.NotificationNumber=0000000000000000001&metrics.PurchaseStatus=Подача+заявок'
+  ws.append(['Архив','', '2000-01-01',''])
+  b=io.BytesIO();w.save(b)
+  sheets=app.parse_workbook(b.getvalue(),'demo.xlsx');h,mp,idx,rows=app.layout(sheets['Sheet'],'watch')
+  self.assertEqual(rows[0]['number'],'0000000000000000001')
+  self.assertEqual(rows[0]['status'],'Подача заявок');self.assertNotIn('token=',rows[0]['source'])
+  filtered,excluded,_=app.watch_filter(rows);self.assertEqual(len(filtered),1);self.assertEqual(excluded['Старше 3 месяцев'],1)
  def test_http(self):
   srv=app.ThreadingHTTPServer(('127.0.0.1',0),app.Handler);srv.db=self.db
   thread=threading.Thread(target=srv.serve_forever,daemon=True);thread.start()

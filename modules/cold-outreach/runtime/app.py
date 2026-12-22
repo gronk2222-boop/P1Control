@@ -1,6 +1,6 @@
 """Local Cold Outreach CRM. No network calls outside 127.0.0.1."""
 from __future__ import annotations
-import argparse, base64, csv, hashlib, io, json, os, re, sqlite3, sys, time, urllib.parse, webbrowser, zipfile
+import argparse, base64, calendar, csv, hashlib, io, json, os, posixpath, re, sqlite3, sys, time, urllib.parse, webbrowser, zipfile, xml.etree.ElementTree as ET
 from collections import Counter
 from datetime import datetime, date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -39,9 +39,10 @@ FIELDS = {
  'checked':['дата проверки публикации','дата проверки'],
  'limitations':['ограничения и примечания','примечания','комментарий источника'],
  'status':['статус закупки','этап закупки','результат торгов'],
+ 'protocol_date':['публикация протокола','дата подведения итогов','дата протокола'],
 }
 TITLES={
- 'title':'Название тендера','company':'Компания / победитель','inn':'ИНН компании','legal':'Юрлицо','customer':'Заказчик','customer_inn':'ИНН заказчика','phone':'Телефон','email':'Email','extra_email':'Другие email','role':'Контакт / должность','source':'Ссылка / источник','extra_source':'Другие источники','number':'Номер закупки','lot':'Лот','law':'Закон','date':'Публикация','deadline':'Окончание заявок','period':'Срок исполнения','nmck':'НМЦК','amount':'Цена победителя','priority':'Приоритет','geography':'География','profile':'Специализация','proposal':'Гипотеза предложения','checked':'Дата проверки','limitations':'Примечание источника','status':'Статус закупки'}
+ 'title':'Название тендера','company':'Компания / победитель','inn':'ИНН компании','legal':'Юрлицо','customer':'Заказчик','customer_inn':'ИНН заказчика','phone':'Телефон','email':'Email','extra_email':'Другие email','role':'Контакт / должность','source':'Ссылка / источник','extra_source':'Другие источники','number':'Номер закупки','lot':'Лот','law':'Закон','date':'Публикация','deadline':'Окончание заявок','period':'Срок исполнения','nmck':'НМЦК','amount':'Цена победителя','priority':'Приоритет','geography':'География','profile':'Специализация','proposal':'Гипотеза предложения','checked':'Дата проверки','limitations':'Примечание источника','status':'Статус закупки','protocol_date':'Дата протокола'}
 SCHEMA = """
 PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS funnels(id TEXT PRIMARY KEY,label TEXT NOT NULL,kind TEXT NOT NULL);
@@ -84,6 +85,7 @@ def law_of(r):
     if re.search(r'223\s*[-–]?\s*фз',explicit,re.I):return '223-ФЗ'
     if n.isdigit() and len(n)==19:return '44-ФЗ (по формату)'
     if n.isdigit() and len(n)==11:return '223-ФЗ (по формату)'
+    if n.isdigit() and len(n)==24:return 'Позиция плана (по формату)'
     return 'Не определён'
 def winner(r):
     name=val(r.get('company'))
@@ -93,9 +95,18 @@ def tender_key(r):
     n=extract_no(r.get('number'),r.get('source'));lot=val(r.get('lot')) or '1'
     if n:return 'number:'+n+':'+lot
     u=val(r.get('source'))
-    if u:return 'url:'+u+':'+lot
+    if u.startswith(('https://','http://')):return 'url:'+u+':'+lot
     if r.get('title'):return 'unverified:'+hashlib.sha256((norm(r.get('title'))+'|'+norm(r.get('customer'))+'|'+val(r.get('date'))+'|'+lot).encode()).hexdigest()
     return ''
+def watch_stage(r):
+    n=extract_no(r.get('number'),r.get('source'));status=val(r.get('status'))
+    if re.search(r'несостояв|отмен',status,re.I):return 'Несостоялась/отменена'
+    if winner(r):return 'Есть победитель в выгрузке'
+    if re.search(r'планир',status,re.I) or (n.isdigit() and len(n)==24):return 'Планируется'
+    if re.search(r'комисси|подведени|протокол',status,re.I):return 'Работа комиссии'
+    if re.search(r'подача заявок',status,re.I):return 'Подача заявок'
+    if not n and not val(r.get('source')).startswith(('http://','https://')):return 'Нет номера/ссылки'
+    return 'Требует перепроверки'
 def company_key(r):
     n=inn(r.get('inn'));name=winner(r)
     if n:return 'inn:'+n
@@ -113,12 +124,52 @@ def init(path):
     path.parent.mkdir(parents=True,exist_ok=True)
     with connection(path) as c:
         c.execute('PRAGMA journal_mode=WAL');c.executescript(SCHEMA)
+        columns={x['name'] for x in c.execute('PRAGMA table_info(tenders)')}
+        for field in ('stage','region','protocol_date','verification_source'):
+            if field not in columns:c.execute("ALTER TABLE tenders ADD COLUMN "+field+" TEXT DEFAULT ''")
         c.executemany('INSERT OR IGNORE INTO funnels VALUES(?,?,?)',[('fz','44-ФЗ','tender'),('izhs','ИЖС','company'),('other:223','223-ФЗ (проверить)','tender'),('watch','Мониторинг тендеров','watch')])
+        c.execute("UPDATE tenders SET watch=0,stage='Архив: старше 3 месяцев' WHERE watch=1 AND published<>'' AND substr(published,1,10)<?",(cutoff_3months(),))
 def decode(body):
     b=base64.b64decode(body.get('file',''),validate=True)
     if len(b)>LIMIT:raise ValueError('Файл больше 25 МБ; раздели выгрузку.')
     filename=Path(val(body.get('filename'))).name
     return b,filename
+def unpack_link(u):
+    """Use the public underlying link; never retain Kontur redirect/access tokens."""
+    if not u:return '', '', ''
+    u=str(u).strip(); parts=urllib.parse.urlsplit(u);q=urllib.parse.parse_qs(parts.query)
+    n=q.get('metrics.NotificationNumber',[''])[0];stage=q.get('metrics.PurchaseStatus',[''])[0]
+    if parts.hostname=='zakupki.kontur.ru' and parts.path=='/api/redirect':
+        u=q.get('url',[''])[0]
+        if not u.startswith(('https://','http://')):u=''
+    # Remove any token fields even if a different link format was exported.
+    if u.startswith(('https://','http://')):
+        parts=urllib.parse.urlsplit(u);pairs=urllib.parse.parse_qsl(parts.query,keep_blank_values=True)
+        pairs=[(k,v) for k,v in pairs if not re.search(r'token|secret|apikey|authorization',k,re.I)]
+        u=urllib.parse.urlunsplit((parts.scheme,parts.netloc,parts.path,urllib.parse.urlencode(pairs),parts.fragment))
+        n=n or extract_no('',u)
+    return u,n,stage
+def sheet_hyperlinks(z):
+    """Read hyperlink relationships without fully loading each worksheet into RAM."""
+    ns={'s':'http://schemas.openxmlformats.org/spreadsheetml/2006/main','r':'http://schemas.openxmlformats.org/officeDocument/2006/relationships','p':'http://schemas.openxmlformats.org/package/2006/relationships'}
+    def getrel(path):
+        try:return {x.attrib['Id']:x.attrib.get('Target','') for x in ET.fromstring(z.read(path))}
+        except KeyError:return {}
+    relations=getrel('xl/_rels/workbook.xml.rels');book=ET.fromstring(z.read('xl/workbook.xml'));out={}
+    for sheet in book.findall('s:sheets/s:sheet',ns):
+        sid=sheet.attrib.get('{'+ns['r']+'}id');target=relations.get(sid,'')
+        if not target:continue
+        path=target.lstrip('/') if target.startswith('/') else posixpath.normpath(posixpath.join('xl',target))
+        relpath=posixpath.join(posixpath.dirname(path),'_rels',posixpath.basename(path)+'.rels');rel=getrel(relpath);cells={}
+        if not rel:continue
+        with z.open(path) as source:
+            for _,el in ET.iterparse(source,events=('end',)):
+                if el.tag.endswith('}hyperlink'):
+                    ref=el.attrib.get('ref',''); rid=el.attrib.get('{'+ns['r']+'}id');url=rel.get(rid)
+                    if url and re.fullmatch(r'[A-Z]+[0-9]+',ref):cells[ref]=unpack_link(url)
+                el.clear()
+        if cells:out[sheet.attrib['name']]=cells
+    return out
 def parse_workbook(b,filename):
     ext=Path(filename).suffix.lower()
     if ext in ('.csv','.tsv'):
@@ -130,13 +181,29 @@ def parse_workbook(b,filename):
     if ext!='.xlsx':raise ValueError('Поддерживаются XLSX, CSV и TSV. XLS сохраните как XLSX.')
     with zipfile.ZipFile(io.BytesIO(b)) as z:
         if sum(x.file_size for x in z.infolist())>250*1024*1024:raise ValueError('Слишком большой распакованный Excel.')
+        hyperlinks=sheet_hyperlinks(z)
     wb=load_workbook(io.BytesIO(b),read_only=True,data_only=True,keep_links=False)
     try:
         out={}
         for w in wb.worksheets:
             if w.sheet_state!='visible':continue
             if (w.max_row or 0)>250000 or (w.max_column or 0)>250:raise ValueError('Слишком большой лист; разделите выгрузку.')
-            out[w.title]=list(w.iter_rows(values_only=True))
+            rows=list(w.iter_rows(values_only=True));links=hyperlinks.get(w.title,{})
+            if links:
+                from openpyxl.utils.cell import coordinate_from_string,column_index_from_string
+                width=max((len(r) for r in rows),default=0);new=[list(r)+['']*(width-len(r))+['',''] for r in rows]
+                for coord,(url,n,stage) in links.items():
+                    col,row=coordinate_from_string(coord);ci=column_index_from_string(col)-1;ri=row-1
+                    if ri>=len(new) or ci>=width:continue
+                    if url:new[ri][ci]=url
+                    if n:new[ri][width]=n
+                    if stage:new[ri][width+1]=stage
+                # Add inferred metadata columns to the likely header row, not data rows.
+                if rows:
+                    header=max(range(min(30,len(rows))),key=lambda i:len(infer(rows[i],'fz')))
+                    new[header][width]='Номер закупки';new[header][width+1]='Статус закупки'
+                rows=new
+            out[w.title]=rows
         return out
     finally:wb.close()
 def infer(headers,kind):
@@ -178,20 +245,35 @@ def layout(rows,kind,header_index=None,mapping=None):
         r={k:val(row[i]) if i<len(row) else '' for k,i in mp.items()}
         if any(r.values()): data.append(r)
     return heads,mp,idx,data
+def cutoff_3months(today=None):
+    today=today or date.today(); month=today.month-3; year=today.year
+    if month<=0:month+=12;year-=1
+    return date(year,month,min(today.day,calendar.monthrange(year,month)[1])).isoformat()
+def watch_filter(rows,cutoff=None):
+    cutoff=cutoff or cutoff_3months()
+    accepted=[];excluded=Counter()
+    for r in rows:
+        day=val(r.get('date'))[:10]
+        if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',day):excluded['Без даты публикации']+=1;continue
+        if day<cutoff:excluded['Старше 3 месяцев']+=1;continue
+        if day>date.today().isoformat():excluded['Некорректная будущая дата публикации']+=1;continue
+        if watch_stage(r)=='Несостоялась/отменена':excluded['Отменена/не состоялась']+=1;continue
+        accepted.append(r)
+    return accepted,dict(excluded),cutoff
 def analyze(rows,kind):
-    keys=[];tkeys=[];report=Counter();law=Counter()
+    keys=[];tkeys=[];report=Counter();law=Counter();stages=Counter()
     for r in rows:
         t=bool(r.get('title') or r.get('number') or (kind in ('fz','watch') and 'zakupki.gov.ru' in r.get('source','')))
         if kind in ('fz','watch') and not t: report['skipped']+=1;continue
         if t and kind in ('fz','watch'):
-            report['tenders']+=1;tkeys.append(tender_key(r));law[law_of(r)]+=1
+            report['tenders']+=1;tkeys.append(tender_key(r));law[law_of(r)]+=1;stages[watch_stage(r)]+=1
             if not winner(r):report['without_winner']+=1;continue
         if not winner(r):report['skipped']+=1;continue
         keys.append(company_key(r));report['company_rows']+=1
         if not inn(r.get('inn')): report['missing_inn_rows']+=1
         if not r.get('phone'):report['missing_phone_rows']+=1
         if not r.get('email') and not r.get('extra_email'):report['missing_email_rows']+=1
-    return dict(rows=len(rows),companies=len(set(keys)),duplicate_company_rows=len(keys)-len(set(keys)),duplicate_tender_rows=len(tkeys)-len(set(tkeys)),laws=dict(law),**{k:report[k] for k in ['tenders','without_winner','company_rows','skipped','missing_inn_rows','missing_phone_rows','missing_email_rows']})
+    return dict(rows=len(rows),companies=len(set(keys)),duplicate_company_rows=len(keys)-len(set(keys)),duplicate_tender_rows=len(tkeys)-len(set(tkeys)),laws=dict(law),stages=dict(stages),**{k:report[k] for k in ['tenders','without_winner','company_rows','skipped','missing_inn_rows','missing_phone_rows','missing_email_rows']})
 def inspect_upload(body):
     b,fn=decode(body); kind=val(body.get('destination')) or 'fz'; kind=kind if kind in ('fz','watch','izhs') else 'izhs'
     sheets=parse_workbook(b,fn);sheet=body.get('sheet')
@@ -217,7 +299,7 @@ def do_import(path,b,fn,sheet,mp,rows,destination,reserve=False,label=''):
         destination='other:'+hashlib.sha256(label.casefold().encode()).hexdigest()[:16]
     if kind in ('fz','watch') and not ('title' in mp or 'number' in mp):raise ValueError('Выберите столбец названия или номера тендера.')
     if kind=='izhs' and 'company' not in mp:raise ValueError('Выберите столбец компании.')
-    sig=hashlib.sha256(b+json.dumps([sheet,mp,destination,reserve],sort_keys=True).encode()).hexdigest();report=analyze(rows,kind);count=Counter()
+    sig=hashlib.sha256(b+json.dumps([sheet,mp,destination,reserve,hashlib.sha256(json.dumps(rows,ensure_ascii=False,sort_keys=True).encode()).hexdigest()],sort_keys=True).encode()).hexdigest();report=analyze(rows,kind);count=Counter()
     with connection(path) as c:
         c.execute('BEGIN IMMEDIATE')
         if c.execute('SELECT 1 FROM imports WHERE signature=?',(sig,)).fetchone():return {**report,'already_imported':True,'new_leads':0,'new_tenders':0}
@@ -228,7 +310,7 @@ def do_import(path,b,fn,sheet,mp,rows,destination,reserve=False,label=''):
                 if not (r.get('title') or r.get('number') or 'zakupki.gov.ru' in r.get('source','')):continue
                 k=tender_key(r)
                 if not k:continue
-                l=law_of(r);w=winner(r);cid=None;watch=kind=='watch' or not w
+                l=law_of(r);w=winner(r);cid=None;watch=kind=='watch' or (not w and bool(r.get('date')) and r.get('date')[:10]>=cutoff_3months())
                 if w and not watch:
                     cid=add_company(c,r);f='other:223' if l.startswith('223') else 'fz'
                     count['new_leads']+=c.execute('INSERT OR IGNORE INTO leads(company_id,funnel) VALUES(?,?)',(cid,f)).rowcount
@@ -237,8 +319,10 @@ def do_import(path,b,fn,sheet,mp,rows,destination,reserve=False,label=''):
                 if old:
                     c.execute('''UPDATE tenders SET title=?,customer=COALESCE(NULLIF(?,''),customer),source=COALESCE(NULLIF(?,''),source),deadline=COALESCE(NULLIF(?,''),deadline),period=COALESCE(NULLIF(?,''),period),winner_name=COALESCE(NULLIF(?,''),winner_name),winner_inn=COALESCE(NULLIF(?,''),winner_inn),company_id=COALESCE(?,company_id),watch=CASE WHEN ? IS NOT NULL THEN 0 ELSE watch END WHERE id=?''',(values[4],values[5],values[7],values[9],values[10],w,values[15],cid,cid,old['id']))
                     count['existing_tenders']+=1
+                    c.execute("UPDATE tenders SET stage=?,region=COALESCE(NULLIF(?,''),region),protocol_date=COALESCE(NULLIF(?,''),protocol_date) WHERE id=?",(watch_stage(r),r.get('geography',''),r.get('protocol_date',''),old['id']))
                 else:
                     c.execute('INSERT INTO tenders(identity,number,lot,law,title,customer,customer_inn,source,published,deadline,period,nmck,amount,result,winner_name,winner_inn,company_id,watch,source_batch) VALUES('+','.join('?'*19)+')',values);count['new_tenders']+=1
+                    c.execute('UPDATE tenders SET stage=?,region=?,protocol_date=? WHERE identity=?',(watch_stage(r),r.get('geography',''),r.get('protocol_date',''),k))
             elif winner(r):
                 cid=add_company(c,r)
                 count['new_leads']+=c.execute('INSERT OR IGNORE INTO leads(company_id,funnel,reserve) VALUES(?,?,?)',(cid,destination,int(reserve))).rowcount
@@ -252,6 +336,7 @@ def query_rows(path,params):
         c.create_function('contains_ci',2,lambda s,q:int(q.casefold() in (s or '').casefold()),deterministic=True)
         if f=='watch':
             clauses=['watch=1'];args=[]
+            if params.get('stage'):clauses.append('stage=?');args.append(params['stage'])
             if q: clauses.append("contains_ci(title||' '||COALESCE(customer,'')||' '||COALESCE(number,''),?)");args.append(q)
             cond=' AND '.join(clauses);total=c.execute('SELECT COUNT(*) FROM tenders WHERE '+cond,args).fetchone()[0]
             rr=c.execute('SELECT * FROM tenders WHERE '+cond+' ORDER BY id DESC LIMIT ? OFFSET ?',args+[size,(page-1)*size]).fetchall()
@@ -277,7 +362,7 @@ def overview(path):
                 x=c.execute('SELECT COUNT(*) total,SUM(reserve=0) active,SUM(reserve=1) reserve FROM leads WHERE funnel=?',(f['id'],)).fetchone();f.update({k:x[k] or 0 for k in ['total','active','reserve']})
         batches=[dict(x) for x in c.execute('SELECT * FROM imports ORDER BY id DESC LIMIT 30')]
         for b in batches:b['report']=json.loads(b['report'])
-        return {'funnels':funnels,'imports':batches,'total_companies':c.execute('SELECT COUNT(*) FROM companies').fetchone()[0],'total_tenders':c.execute('SELECT COUNT(*) FROM tenders').fetchone()[0]}
+        return {'funnels':funnels,'imports':batches,'total_companies':c.execute('SELECT COUNT(*) FROM companies').fetchone()[0],'total_tenders':c.execute('SELECT COUNT(*) FROM tenders').fetchone()[0],'watch_stages':{(x['stage'] or 'Требует перепроверки'):x['n'] for x in c.execute("SELECT COALESCE(NULLIF(stage,''),'Требует перепроверки') stage,COUNT(*) n FROM tenders WHERE watch=1 GROUP BY COALESCE(NULLIF(stage,''),'Требует перепроверки')")}}
 def detail(path,id):
     with connection(path) as c:
         x=c.execute('SELECT c.*,l.id lead_id,l.status,l.relevance,l.note,l.contact,l.last_call,l.next_call,l.funnel FROM leads l JOIN companies c ON c.id=l.company_id WHERE l.id=?',(id,)).fetchone()
@@ -341,8 +426,13 @@ class Handler(BaseHTTPRequestHandler):
             b=json.loads(self.rfile.read(n));path=self.server.db
             if self.path in ('/api/import/preview','/api/import/commit'):
                 raw,fn,sheet,heads,mp,idx,rows,sheets,kind=inspect_upload(b)
-                if self.path.endswith('preview'):return self.reply({'sheet':sheet,'sheets':sheets,'headers':heads,'mapping':mp,'header':idx,'fields':TITLES,'sample':rows[:5],'report':analyze(rows,kind)})
-                return self.reply(do_import(path,raw,fn,sheet,mp,rows,b.get('destination','fz'),bool(b.get('reserve')),b.get('label','')))
+                excluded={};cutoff=''
+                if kind=='watch':
+                    rows,excluded,cutoff=watch_filter(rows,b.get('cutoff') or None)
+                report=analyze(rows,kind);report['excluded']=excluded;report['cutoff']=cutoff
+                if self.path.endswith('preview'):return self.reply({'sheet':sheet,'sheets':sheets,'headers':heads,'mapping':mp,'header':idx,'fields':TITLES,'sample':rows[:5],'report':report})
+                result=do_import(path,raw,fn,sheet,mp,rows,b.get('destination','fz'),bool(b.get('reserve')),b.get('label',''));result['excluded']=excluded;result['cutoff']=cutoff
+                return self.reply(result)
             if self.path=='/api/lead/edit':return self.reply(edit(path,b))
             if self.path=='/api/estimate':
                 rows=classify(val(b.get('text'))[:2_000_000])
